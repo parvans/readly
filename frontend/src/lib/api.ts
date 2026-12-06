@@ -41,7 +41,10 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+export const GOOGLE_OAUTH_URL = '/api/auth/google';
+
 export const authApi = {
+  providers: () => apiFetch<{ google: boolean }>('/api/auth/providers'),
   me: () => apiFetch<{ user: AuthUser }>('/api/auth/me'),
   login: (email: string, password: string) =>
     apiFetch<{ user: AuthUser }>('/api/auth/login', {

@@ -2,7 +2,10 @@ import mongoose, { Schema, type Document, type Model } from 'mongoose';
 
 export interface IUser extends Document {
   email: string;
-  passwordHash: string;
+  passwordHash: string | null;
+  googleId?: string;
+  name: string;
+  avatarUrl: string;
   resetTokenHash: string | null;
   resetTokenExpiresAt: Date | null;
   createdAt: Date;
@@ -21,7 +24,23 @@ const userSchema = new Schema<IUser>(
     },
     passwordHash: {
       type: String,
-      required: true,
+      default: null,
+    },
+    googleId: {
+      type: String,
+      default: undefined,
+    },
+    name: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: '',
+    },
+    avatarUrl: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: '',
     },
     resetTokenHash: {
       type: String,
@@ -33,6 +52,11 @@ const userSchema = new Schema<IUser>(
     },
   },
   { timestamps: true }
+);
+
+userSchema.index(
+  { googleId: 1 },
+  { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } }
 );
 
 export const User: Model<IUser> =

@@ -5,6 +5,8 @@ export type ThemePreference = 'light' | 'dark';
 export interface AuthUser {
   id: string;
   email: string;
+  name?: string;
+  avatarUrl?: string;
 }
 
 export interface Category {

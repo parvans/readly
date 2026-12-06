@@ -60,9 +60,18 @@ export function AppHeader() {
 
         <div className="flex items-center gap-2">
           {user && (
-            <span className="hidden text-xs text-[var(--ink-muted)] lg:inline">
-              {user.email}
-            </span>
+            <div className="hidden items-center gap-2 lg:flex">
+              {user.avatarUrl && (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.name || user.email}
+                  className="h-6 w-6 rounded-full border border-[var(--paper-border)] object-cover"
+                />
+              )}
+              <span className="text-xs text-[var(--ink-muted)]">
+                {user.name || user.email}
+              </span>
+            </div>
           )}
           <ThemeToggle />
           <button

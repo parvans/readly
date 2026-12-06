@@ -3,11 +3,43 @@
 import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ApiError, authApi } from '@/lib/api';
+import { ApiError, GOOGLE_OAUTH_URL, authApi } from '@/lib/api';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuthStore } from '@/store/useAuthStore';
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  oauth_cancelled: 'Google sign-in was cancelled.',
+  oauth_invalid_state: 'Security verification failed. Please try signing in with Google again.',
+  oauth_failed: 'Could not complete Google sign-in. Please try again.',
+  oauth_not_configured:
+    'Google OAuth is not configured on the server. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.',
+  oauth_unverified_email: 'Your Google account email must be verified to sign in.',
+};
+
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.09.73-2.48 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.14H1.02v3.14C3.03 21.14 7.19 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.03 14.01c-.25-.73-.39-1.51-.39-2.31s.14-1.58.39-2.31V6.25H1.02A11.96 11.96 0 0 0 0 11.7c0 1.93.46 3.76 1.02 5.45l4.01-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.19 0 3.03 2.86 1.02 6.85l4.01 3.14c.98-2.95 3.73-5.24 6.97-5.24Z"
+      />
+    </svg>
+  );
+}
 
 function AuthFormContent() {
   const router = useRouter();
@@ -16,6 +48,7 @@ function AuthFormContent() {
 
   const paramMode = searchParams.get('mode') as AuthMode | null;
   const resetToken = searchParams.get('token') ?? '';
+  const oauthErrorParam = searchParams.get('error') ?? '';
 
   const [mode, setMode] = useState<AuthMode>(
     paramMode === 'register' || paramMode === 'forgot' || paramMode === 'reset'
@@ -25,8 +58,9 @@ function AuthFormContent() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [googleEnabled, setGoogleEnabled] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(OAUTH_ERROR_MESSAGES[oauthErrorParam] ?? '');
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
@@ -41,10 +75,31 @@ function AuthFormContent() {
   }, [paramMode]);
 
   useEffect(() => {
+    if (oauthErrorParam) {
+      setError(OAUTH_ERROR_MESSAGES[oauthErrorParam] ?? 'Authentication failed. Please try again.');
+    }
+  }, [oauthErrorParam]);
+
+  useEffect(() => {
     if (!checked) {
       void fetchMe();
     }
   }, [checked, fetchMe]);
+
+  useEffect(() => {
+    let active = true;
+    authApi
+      .providers()
+      .then((res) => {
+        if (active) setGoogleEnabled(res.google);
+      })
+      .catch(() => {
+        // leave default true so server redirect handles configuration state
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (user && mode !== 'reset') {
@@ -58,6 +113,14 @@ function AuthFormContent() {
     setNotice('');
     setPassword('');
     setConfirmPassword('');
+  };
+
+  const handleGoogleSignIn = () => {
+    if (!googleEnabled) {
+      setError(OAUTH_ERROR_MESSAGES.oauth_not_configured);
+      return;
+    }
+    window.location.assign(GOOGLE_OAUTH_URL);
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -107,6 +170,8 @@ function AuthFormContent() {
     }
   };
 
+  const showOAuthSection = mode === 'login' || mode === 'register';
+
   return (
     <div className="flex min-h-screen flex-col bg-[var(--paper-bg)] px-4 py-6">
       <div className="mx-auto flex w-full max-w-md items-center justify-between">
@@ -124,7 +189,7 @@ function AuthFormContent() {
 
       <div className="mx-auto my-auto w-full max-w-md py-10">
         <div className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-7 shadow-sm">
-          {(mode === 'login' || mode === 'register') && (
+          {showOAuthSection && (
             <div className="mb-6 grid grid-cols-2 rounded-xl bg-[var(--paper-muted)] p-1">
               <button
                 type="button"
@@ -164,18 +229,48 @@ function AuthFormContent() {
             {mode === 'reset' && 'Enter your new password below.'}
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            {error && (
-              <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
-                {error}
-              </div>
-            )}
-            {notice && (
-              <div className="rounded-lg border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-3 py-2 text-xs text-[var(--forest)]">
-                {notice}
-              </div>
-            )}
+          {error && (
+            <div
+              role="alert"
+              className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300"
+            >
+              {error}
+            </div>
+          )}
+          {notice && (
+            <div className="mt-4 rounded-lg border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-3 py-2 text-xs text-[var(--forest)]">
+              {notice}
+            </div>
+          )}
 
+          {showOAuthSection && (
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                className="inline-flex w-full items-center justify-center gap-2.5 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
+              >
+                <GoogleIcon />
+                <span>Continue with Google</span>
+              </button>
+
+              {!googleEnabled && (
+                <p className="mt-1.5 text-center text-[11px] text-[var(--ink-muted)]">
+                  Google OAuth requires server configuration.
+                </p>
+              )}
+
+              <div className="my-5 flex items-center gap-3">
+                <div className="h-px flex-1 bg-[var(--paper-border)]" />
+                <span className="text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                  or continue with email
+                </span>
+                <div className="h-px flex-1 bg-[var(--paper-border)]" />
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className={showOAuthSection ? 'space-y-4' : 'mt-5 space-y-4'}>
             {mode !== 'reset' && (
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">

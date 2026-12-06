@@ -4,17 +4,17 @@ A minimalist personal physical-book cataloging, shelf organization, page-progres
 
 ## Project Structure
 
-- `backend/` — Express + TypeScript REST API (`PORT=4000`), Mongoose models (`User`, `Category`, `Shelf`, `Book`, `Loan`), HTTP-only JWT cookie auth, and Nodemailer SMTP password reset.
+- `backend/` — Express + TypeScript REST API (`PORT=4000`), Mongoose models (`User`, `Category`, `Shelf`, `Book`, `Loan`), HTTP-only JWT cookie auth, Google OAuth 2.0 (PKCE + CSRF state), and Nodemailer SMTP password reset.
 - `frontend/` — Next.js 16 App Router + Tailwind CSS + Zustand frontend (`PORT=3000`) proxying `/api/*` to the backend.
 
 ## Setup
 
 1. **Configure Backend Environment**
 
-   Copy `backend/.env.example` to `backend/.env` and fill in your MongoDB Atlas/custom URI, JWT secret, and SMTP credentials:
+   Copy `backend/.env.example` to `backend/.env.local` and fill in your MongoDB Atlas/custom URI, JWT secret, Google OAuth 2.0 credentials (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`), and SMTP credentials:
 
    ```bash
-   cp backend/.env.example backend/.env
+   cp backend/.env.example backend/.env.local
    ```
 
 2. **Configure Frontend Environment (optional)**
