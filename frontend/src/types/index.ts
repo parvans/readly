@@ -1,6 +1,6 @@
 export type BookStatus = 'AVAILABLE' | 'LENT_OUT';
 export type ReadingState = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference = 'light' | 'dark';
 
 export interface AuthUser {
   id: string;

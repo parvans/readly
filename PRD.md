@@ -77,7 +77,7 @@ Keep the UI compact—use modals/drawers for creation and quick edits rather tha
 
 ### 4.2 Aesthetics
 
-* **Theme:** Light/Dark mode support (System preference).
+* **Theme:** Light/Dark mode support.
 * **Typography:** Clean, readable sans-serif (e.g Inter or Roboto).
 * **Vibe:** Focus on whitespace and "digital paper" feel.
 

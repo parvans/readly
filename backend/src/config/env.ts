@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+dotenv.config({ path: path.resolve(__dirname, '../../.env.local') });
 
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
@@ -23,7 +23,7 @@ export const env = {
 
 export function assertServerEnv(): void {
   if (!env.mongodbUri) {
-    throw new Error('MONGODB_URI is required in backend/.env');
+    throw new Error('MONGODB_URI is required in backend/.env.local');
   }
   if (!env.jwtSecret || env.jwtSecret.length < 16) {
     throw new Error('JWT_SECRET (at least 16 characters) is required in backend/.env');

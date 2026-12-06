@@ -33,7 +33,7 @@ const defaultFilters: DashboardFilters = {
 };
 
 export const useUIStore = create<UIState>((set) => ({
-  theme: 'system',
+  theme: 'light',
   viewMode: 'grid',
   selectedBookId: null,
   isAddBookOpen: false,
