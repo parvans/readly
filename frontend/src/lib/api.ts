@@ -48,6 +48,7 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
+    
   register: (email: string, password: string) =>
     apiFetch<{ user: AuthUser }>('/api/auth/register', {
       method: 'POST',

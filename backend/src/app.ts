@@ -4,11 +4,11 @@ import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import authRoutes from './routes/auth.js';
-import bookRoutes from './routes/books.js';
-import categoryRoutes from './routes/categories.js';
-import loanRoutes from './routes/loans.js';
-import shelfRoutes from './routes/shelves.js';
+import authRoutes from './routes/auth.route.js';
+import bookRoutes from './routes/books.route.js';
+import categoryRoutes from './routes/categories.route.js';
+import loanRoutes from './routes/loans.route.js';
+import shelfRoutes from './routes/shelves.route.js';
 
 export function createApp() {
   const app = express();
