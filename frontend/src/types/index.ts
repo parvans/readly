@@ -1,0 +1,67 @@
+export type BookStatus = 'AVAILABLE' | 'LENT_OUT';
+export type ReadingState = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  bookCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Shelf {
+  id: string;
+  label: string;
+  room: string;
+  bookcase: string;
+  shelfName: string;
+  bookCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Book {
+  id: string;
+  title: string;
+  author: string;
+  isbn: string;
+  totalPages: number;
+  currentPage: number;
+  coverImageUrl: string;
+  categoryId: string;
+  categoryName: string;
+  shelfId: string;
+  shelfLabel: string;
+  status: BookStatus;
+  readingState: ReadingState;
+  percentComplete: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LibraryKPIs {
+  totalBooks: number;
+  currentlyReading: number;
+  lentOut: number;
+}
+
+export interface Loan {
+  id: string;
+  bookId: string;
+  bookTitle?: string;
+  bookAuthor?: string;
+  bookCoverImageUrl?: string;
+  borrowerName: string;
+  lentDate: string;
+  dueDate: string | null;
+  returnedDate: string | null;
+  notes: string;
+  isOverdue?: boolean;
+  createdAt: string;
+}

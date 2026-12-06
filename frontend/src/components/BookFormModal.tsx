@@ -1,0 +1,379 @@
+'use client';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { X, Plus } from 'lucide-react';
+import { ApiError, booksApi, categoriesApi, shelvesApi } from '@/lib/api';
+import type { Book, Category, Shelf } from '@/types';
+
+interface BookFormModalProps {
+  open: boolean;
+  onClose: () => void;
+  onSaved: (book: Book) => void;
+  categories: Category[];
+  shelves: Shelf[];
+  onCategoryCreated: (category: Category) => void;
+  onShelfCreated: (shelf: Shelf) => void;
+  initialBook?: Book | null;
+}
+
+export function BookFormModal({
+  open,
+  onClose,
+  onSaved,
+  categories,
+  shelves,
+  onCategoryCreated,
+  onShelfCreated,
+  initialBook,
+}: BookFormModalProps) {
+  const isEdit = Boolean(initialBook);
+
+  const [title, setTitle] = useState(initialBook?.title ?? '');
+  const [author, setAuthor] = useState(initialBook?.author ?? '');
+  const [isbn, setIsbn] = useState(initialBook?.isbn ?? '');
+  const [totalPages, setTotalPages] = useState(
+    initialBook ? String(initialBook.totalPages) : ''
+  );
+  const [currentPage, setCurrentPage] = useState(
+    initialBook ? String(initialBook.currentPage) : '0'
+  );
+  const [coverImageUrl, setCoverImageUrl] = useState(initialBook?.coverImageUrl ?? '');
+  const [categoryId, setCategoryId] = useState(
+    initialBook?.categoryId ?? categories[0]?.id ?? ''
+  );
+  const [shelfId, setShelfId] = useState(initialBook?.shelfId ?? shelves[0]?.id ?? '');
+
+  const [showNewCat, setShowNewCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [showNewShelf, setShowNewShelf] = useState(false);
+  const [newShelfLabel, setNewShelfLabel] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setTitle(initialBook?.title ?? '');
+    setAuthor(initialBook?.author ?? '');
+    setIsbn(initialBook?.isbn ?? '');
+    setTotalPages(initialBook ? String(initialBook.totalPages) : '');
+    setCurrentPage(initialBook ? String(initialBook.currentPage) : '0');
+    setCoverImageUrl(initialBook?.coverImageUrl ?? '');
+    setCategoryId(initialBook?.categoryId ?? categories[0]?.id ?? '');
+    setShelfId(initialBook?.shelfId ?? shelves[0]?.id ?? '');
+    setShowNewCat(false);
+    setNewCatName('');
+    setShowNewShelf(false);
+    setNewShelfLabel('');
+    setError('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialBook]);
+
+  useEffect(() => {
+    if (open && !categoryId && categories.length > 0) {
+      setCategoryId(categories[0].id);
+    }
+  }, [open, categoryId, categories]);
+
+  useEffect(() => {
+    if (open && !shelfId && shelves.length > 0) {
+      setShelfId(shelves[0].id);
+    }
+  }, [open, shelfId, shelves]);
+
+  if (!open) return null;
+
+  const handleQuickCategory = async () => {
+    if (!newCatName.trim()) return;
+    setError('');
+    try {
+      const { category } = await categoriesApi.create(newCatName.trim());
+      onCategoryCreated(category);
+      setCategoryId(category.id);
+      setNewCatName('');
+      setShowNewCat(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to create category');
+    }
+  };
+
+  const handleQuickShelf = async () => {
+    if (!newShelfLabel.trim()) return;
+    setError('');
+    try {
+      const { shelf } = await shelvesApi.create({ label: newShelfLabel.trim() });
+      onShelfCreated(shelf);
+      setShelfId(shelf.id);
+      setNewShelfLabel('');
+      setShowNewShelf(false);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to create shelf');
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    const total = Number(totalPages);
+    const current = Number(currentPage || 0);
+    if (!Number.isInteger(total) || total < 1) {
+      setError('Total pages must be a positive whole number.');
+      return;
+    }
+    if (!Number.isInteger(current) || current < 0 || current > total) {
+      setError(`Current page must be between 0 and ${total}.`);
+      return;
+    }
+    if (!categoryId || !shelfId) {
+      setError('Please select or create both a Category and a Physical Shelf.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        title: title.trim(),
+        author: author.trim(),
+        isbn: isbn.trim(),
+        totalPages: total,
+        currentPage: current,
+        coverImageUrl: coverImageUrl.trim(),
+        categoryId,
+        shelfId,
+      };
+      const res = isEdit && initialBook
+        ? await booksApi.update(initialBook.id, payload)
+        : await booksApi.create(payload);
+      onSaved(res.book);
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save book');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-6 shadow-xl">
+        <div className="flex items-center justify-between border-b border-[var(--paper-border)] pb-3">
+          <h2 className="text-lg font-semibold text-[var(--ink-primary)]">
+            {isEdit ? 'Edit Book' : 'Add Book to Library'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {error && (
+            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+              Title *
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Designing Data-Intensive Applications"
+              className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                Author *
+              </label>
+              <input
+                type="text"
+                required
+                value={author}
+                onChange={(e) => setAuthor(e.target.value)}
+                placeholder="Martin Kleppmann"
+                className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                ISBN (optional)
+              </label>
+              <input
+                type="text"
+                value={isbn}
+                onChange={(e) => setIsbn(e.target.value)}
+                placeholder="9781449373320"
+                className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                Total Pages *
+              </label>
+              <input
+                type="number"
+                required
+                min={1}
+                value={totalPages}
+                onChange={(e) => setTotalPages(e.target.value)}
+                placeholder="616"
+                className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+                Current Page
+              </label>
+              <input
+                type="number"
+                min={0}
+                value={currentPage}
+                onChange={(e) => setCurrentPage(e.target.value)}
+                className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="text-xs font-medium text-[var(--ink-secondary)]">
+                Category *
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowNewCat((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
+              >
+                <Plus className="h-3 w-3" />
+                New Category
+              </button>
+            </div>
+            <select
+              required
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+            >
+              <option value="">Select category...</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+            {showNewCat && (
+              <div className="mt-2 flex gap-2">
+                <input
+                  type="text"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="e.g., System Design"
+                  className="flex-1 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-1.5 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="button"
+                  onClick={handleQuickCategory}
+                  className="rounded-lg bg-[var(--ink-primary)] px-3 py-1.5 text-xs font-medium text-[var(--paper-bg)]"
+                >
+                  Create
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="text-xs font-medium text-[var(--ink-secondary)]">
+                Physical Shelf *
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowNewShelf((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent)] hover:underline"
+              >
+                <Plus className="h-3 w-3" />
+                New Shelf
+              </button>
+            </div>
+            <select
+              required
+              value={shelfId}
+              onChange={(e) => setShelfId(e.target.value)}
+              className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+            >
+              <option value="">Select physical shelf...</option>
+              {shelves.map((shelf) => (
+                <option key={shelf.id} value={shelf.id}>
+                  {shelf.label}
+                </option>
+              ))}
+            </select>
+            {showNewShelf && (
+              <div className="mt-2 flex gap-2">
+                <input
+                  type="text"
+                  value={newShelfLabel}
+                  onChange={(e) => setNewShelfLabel(e.target.value)}
+                  placeholder='e.g., "Bedroom Desk - Top"'
+                  className="flex-1 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-1.5 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="button"
+                  onClick={handleQuickShelf}
+                  className="rounded-lg bg-[var(--ink-primary)] px-3 py-1.5 text-xs font-medium text-[var(--paper-bg)]"
+                >
+                  Create
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+              Cover Image URL (optional)
+            </label>
+            <input
+              type="url"
+              value={coverImageUrl}
+              onChange={(e) => setCoverImageUrl(e.target.value)}
+              placeholder="https://..."
+              className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-[var(--paper-border)] pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[var(--paper-border)] px-4 py-2 text-sm font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+            >
+              {submitting ? 'Saving...' : isEdit ? 'Save Changes' : 'Add Book'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

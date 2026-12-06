@@ -1,0 +1,120 @@
+'use client';
+
+import { useEffect } from 'react';
+import Link from 'next/link';
+import { ArrowRight, BookMarked, BookOpenCheck, Layers, ArrowLeftRight } from 'lucide-react';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { useAuthStore } from '@/store/useAuthStore';
+
+export default function LandingPage() {
+  const { user, checked, fetchMe } = useAuthStore();
+
+  useEffect(() => {
+    if (!checked) {
+      void fetchMe();
+    }
+  }, [checked, fetchMe]);
+
+  return (
+    <div className="min-h-screen bg-[var(--paper-bg)] text-[var(--ink-primary)]">
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-5">
+        <div className="flex items-center gap-2.5 text-base font-semibold tracking-tight">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-sm font-bold text-white">
+            R
+          </span>
+          <span>Readly</span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          {user ? (
+            <Link
+              href="/dashboard"
+              className="rounded-lg bg-[var(--ink-primary)] px-4 py-2 text-sm font-medium text-[var(--paper-bg)] transition hover:opacity-90"
+            >
+              Open Library
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="rounded-lg border border-[var(--paper-border)] bg-[var(--paper-surface)] px-4 py-2 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
+            >
+              Sign In
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-6 pb-20 pt-14 sm:pt-20">
+        <div className="max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-widest text-[var(--accent)]">
+            Personal Physical Library
+          </p>
+          <h1 className="mt-4 text-4xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-5xl">
+            Every physical book you own, cleanly indexed.
+          </h1>
+          <p className="mt-5 text-base leading-relaxed text-[var(--ink-secondary)] sm:text-lg">
+            Readly skips the social feeds and clutter. Organize books by custom categories and exact
+            physical shelves, log page-by-page reading progress, and remember who borrowed your
+            copies.
+          </p>
+
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link
+              href={user ? '/dashboard' : '/login?mode=register'}
+              className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:opacity-90"
+            >
+              <span>{user ? 'Go to Library Dashboard' : 'Create Your Private Library'}</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            {!user && (
+              <Link
+                href="/login"
+                className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-surface)] px-5 py-3 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
+              >
+                Sign In
+              </Link>
+            )}
+          </div>
+        </div>
+
+        <section className="mt-20 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
+            <BookMarked className="h-5 w-5 text-[var(--accent)]" />
+            <h2 className="mt-3 text-sm font-semibold">Focused Catalog</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+              Track Title, Author, optional ISBN, page count, and instant search across your private
+              shelf inventory.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
+            <Layers className="h-5 w-5 text-[var(--accent)]" />
+            <h2 className="mt-3 text-sm font-semibold">Physical Shelves</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+              Map Room / Bookcase / Shelf hierarchies or custom spots like “Bedroom Desk - Top”.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
+            <BookOpenCheck className="h-5 w-5 text-[var(--accent)]" />
+            <h2 className="mt-3 text-sm font-semibold">Page Progress</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+              Log your current page number in seconds; reading state and completion update
+              automatically.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
+            <ArrowLeftRight className="h-5 w-5 text-[var(--accent)]" />
+            <h2 className="mt-3 text-sm font-semibold">Lending Tracker</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink-secondary)]">
+              See overdue loans at a glance, mark books returned in one click, and keep full loan
+              history.
+            </p>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
