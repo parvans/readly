@@ -44,6 +44,10 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   }
 }
 
+/**
+ * asyncHandler is a wrapper function that catches any errors thrown by an asynchronous route handler
+ * and passes them to the Express error handling middleware.
+ */
 export function asyncHandler(
   fn: (req: Request, res: Response, next: NextFunction) => Promise<void>
 ) {
