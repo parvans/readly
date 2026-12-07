@@ -37,6 +37,9 @@ export function BookFormModal({
   const [currentPage, setCurrentPage] = useState(
     initialBook ? String(initialBook.currentPage) : '0'
   );
+  const [isCompleted, setIsCompleted] = useState(
+    Boolean(initialBook && initialBook.totalPages > 0 && initialBook.currentPage >= initialBook.totalPages)
+  );
   const [coverImageUrl, setCoverImageUrl] = useState(initialBook?.coverImageUrl ?? '');
   const [categoryId, setCategoryId] = useState(
     initialBook?.categoryId ?? categories[0]?.id ?? ''
@@ -58,6 +61,13 @@ export function BookFormModal({
     setIsbn(initialBook?.isbn ?? '');
     setTotalPages(initialBook ? String(initialBook.totalPages) : '');
     setCurrentPage(initialBook ? String(initialBook.currentPage) : '0');
+    setIsCompleted(
+      Boolean(
+        initialBook &&
+          initialBook.totalPages > 0 &&
+          initialBook.currentPage >= initialBook.totalPages
+      )
+    );
     setCoverImageUrl(initialBook?.coverImageUrl ?? '');
     setCategoryId(initialBook?.categoryId ?? categories[0]?.id ?? '');
     setShelfId(initialBook?.shelfId ?? shelves[0]?.id ?? '');
@@ -230,7 +240,13 @@ export function BookFormModal({
                 required
                 min={1}
                 value={totalPages}
-                onChange={(e) => setTotalPages(e.target.value)}
+                onChange={(e) => {
+                  const nextTotal = e.target.value;
+                  setTotalPages(nextTotal);
+                  if (isCompleted) {
+                    setCurrentPage(nextTotal || '0');
+                  }
+                }}
                 placeholder="616"
                 className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
               />
@@ -242,12 +258,31 @@ export function BookFormModal({
               <input
                 type="number"
                 min={0}
+                disabled={isCompleted}
                 value={currentPage}
                 onChange={(e) => setCurrentPage(e.target.value)}
-                className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
               />
             </div>
           </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ink-primary)]">
+            <input
+              type="checkbox"
+              checked={isCompleted}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setIsCompleted(checked);
+                if (checked) {
+                  setCurrentPage(totalPages || '0');
+                } else {
+                  setCurrentPage('0');
+                }
+              }}
+              className="h-4 w-4 rounded border-[var(--paper-border)] accent-[var(--accent)]"
+            />
+            <span>Completed</span>
+          </label>
 
           <div>
             <div className="mb-1 flex items-center justify-between">
