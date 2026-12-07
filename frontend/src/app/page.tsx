@@ -2,7 +2,16 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowRight, BookMarked, BookOpenCheck, Layers, ArrowLeftRight } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  BookMarked,
+  BookOpenCheck,
+  Github,
+  Layers,
+  Linkedin,
+} from 'lucide-react';
+import { ReadlyLogo } from '@/components/ReadlyLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -16,14 +25,9 @@ export default function LandingPage() {
   }, [checked, fetchMe]);
 
   return (
-    <div className="min-h-screen bg-[var(--paper-bg)] text-[var(--ink-primary)]">
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-5">
-        <div className="flex items-center gap-2.5 text-base font-semibold tracking-tight">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-sm font-bold text-white">
-            R
-          </span>
-          <span>Readly</span>
-        </div>
+    <div className="flex min-h-screen flex-col bg-[var(--paper-bg)] text-[var(--ink-primary)]">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-5">
+        <ReadlyLogo size="md" />
 
         <div className="flex items-center gap-3">
           <ThemeToggle />
@@ -45,7 +49,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 pb-20 pt-14 sm:pt-20">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-6 pb-20 pt-14 sm:pt-20">
         <div className="max-w-2xl">
           <p className="text-xs font-semibold uppercase tracking-widest text-[var(--accent)]">
             Personal Physical Library
@@ -115,6 +119,32 @@ export default function LandingPage() {
           </div>
         </section>
       </main>
+
+      <footer className="border-t border-[var(--paper-border)] bg-[var(--paper-bg)]">
+        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-3 px-6 py-6 text-xs text-[var(--ink-secondary)] sm:flex-row">
+          <p>© 2026 Readly · Build by Parvan S</p>
+          <div className="flex items-center gap-4">
+            <a
+              href="https://www.linkedin.com/in/parvans"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 transition hover:text-[var(--ink-primary)]"
+            >
+              <Linkedin className="h-3.5 w-3.5" />
+              <span>LinkedIn</span>
+            </a>
+            <a
+              href="https://github.com/parvans"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 transition hover:text-[var(--ink-primary)]"
+            >
+              <Github className="h-3.5 w-3.5" />
+              <span>GitHub</span>
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

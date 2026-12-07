@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiError, GOOGLE_OAUTH_URL, authApi } from '@/lib/api';
+import { ReadlyLogo } from '@/components/ReadlyLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuthStore } from '@/store/useAuthStore';
 
@@ -175,14 +176,8 @@ function AuthFormContent() {
   return (
     <div className="flex min-h-screen flex-col bg-[var(--paper-bg)] px-4 py-6">
       <div className="mx-auto flex w-full max-w-md items-center justify-between">
-        <Link
-          href="/"
-          className="flex items-center gap-2 text-base font-semibold tracking-tight text-[var(--ink-primary)]"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent)] text-xs font-bold text-white">
-            R
-          </span>
-          <span>Readly</span>
+        <Link href="/">
+          <ReadlyLogo size="sm" />
         </Link>
         <ThemeToggle />
       </div>
