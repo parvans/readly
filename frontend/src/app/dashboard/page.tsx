@@ -8,6 +8,7 @@ import { BookCard, BookRow } from '@/components/BookCard';
 import { BookFormModal } from '@/components/BookFormModal';
 import { BookSideDrawer } from '@/components/BookSideDrawer';
 import { booksApi, categoriesApi, shelvesApi } from '@/lib/api';
+import { useDebounce } from '@/hooks/useDebounce';
 import { useUIStore } from '@/store/useUIStore';
 import type { Book, Category, LibraryKPIs, ReadingState, Shelf } from '@/types';
 
@@ -37,6 +38,25 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const debouncedSearch = useDebounce(filters.q, 300);
+
+  const effectiveFilters = useMemo(
+    () => ({
+      q: debouncedSearch,
+      categoryId: filters.categoryId,
+      shelfId: filters.shelfId,
+      readingState: filters.readingState,
+      availability: filters.availability,
+    }),
+    [
+      debouncedSearch,
+      filters.categoryId,
+      filters.shelfId,
+      filters.readingState,
+      filters.availability,
+    ]
+  );
+
   const loadMetadata = useCallback(async () => {
     try {
       const [catRes, shelfRes] = await Promise.all([categoriesApi.list(), shelvesApi.list()]);
@@ -52,7 +72,7 @@ export default function DashboardPage() {
     setError('');
     try {
       const [filteredRes, readingRes] = await Promise.all([
-        booksApi.list(filters),
+        booksApi.list(effectiveFilters),
         booksApi.list({ readingState: 'IN_PROGRESS' }),
       ]);
       setBooks(filteredRes.books);
@@ -63,17 +83,14 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [effectiveFilters]);
 
   useEffect(() => {
     void loadMetadata();
   }, [loadMetadata]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadBooks();
-    }, 150);
-    return () => clearTimeout(timer);
+    void loadBooks();
   }, [loadBooks]);
 
   const hasActiveFilters = useMemo(
