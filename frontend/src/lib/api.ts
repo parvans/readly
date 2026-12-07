@@ -1,6 +1,7 @@
 import type {
   AuthUser,
   Book,
+  BookStatus,
   Category,
   LibraryKPIs,
   Loan,
@@ -75,7 +76,7 @@ export interface BookFiltersQuery {
   categoryId?: string;
   shelfId?: string;
   readingState?: ReadingState | '';
-  availability?: 'AVAILABLE' | 'LENT_OUT' | '';
+  availability?: BookStatus | '';
 }
 
 export interface BookPayload {

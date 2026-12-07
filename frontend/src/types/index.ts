@@ -1,4 +1,4 @@
-export type BookStatus = 'AVAILABLE' | 'LENT_OUT';
+export type BookStatus = 'AVAILABLE' | 'READING' | 'LENT_OUT';
 export type ReadingState = 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED';
 export type ThemePreference = 'light' | 'dark';
 

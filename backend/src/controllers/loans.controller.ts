@@ -118,6 +118,13 @@ export async function createLoan(req: Request, res: Response): Promise<void> {
     if (!existingBook) {
       throw new AppError(404, 'BOOK_NOT_FOUND', 'Book not found');
     }
+    if (existingBook.status === 'READING') {
+      throw new AppError(
+        409,
+        'BOOK_CURRENTLY_READING',
+        'Cannot lend a book while you are currently reading it. Finish or reset progress first.'
+      );
+    }
     throw new AppError(409, 'BOOK_ALREADY_LENT', 'This book is already marked as lent out');
   }
 

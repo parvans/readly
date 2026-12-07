@@ -38,7 +38,7 @@ export async function listShelves(req: Request, res: Response): Promise<void> {
   const [shelves, counts] = await Promise.all([
     Shelf.find({ userId: userObjectId }).sort({ labelLower: 1 }).lean(),
     Book.aggregate<{ _id: mongoose.Types.ObjectId; count: number }>([
-      { $match: { userId: userObjectId } },
+      { $match: { userId: userObjectId, status: { $ne: 'READING' } } },
       { $group: { _id: '$shelfId', count: { $sum: 1 } } },
     ]),
   ]);
@@ -65,7 +65,11 @@ export async function getShelfBooks(req: Request, res: Response): Promise<void> 
     throw new AppError(404, 'SHELF_NOT_FOUND', 'Shelf not found');
   }
 
-  const books = await Book.find({ userId: req.user!.id, shelfId: shelf._id })
+  const books = await Book.find({
+    userId: req.user!.id,
+    shelfId: shelf._id,
+    status: { $ne: 'READING' },
+  })
     .populate('categoryId', 'name')
     .populate('shelfId', 'label')
     .sort({ title: 1 })
@@ -174,7 +178,7 @@ export async function deleteShelf(req: Request, res: Response): Promise<void> {
     throw new AppError(
       409,
       'SHELF_IN_USE',
-      `Cannot delete "${shelf.label}" because ${assignedCount} book${assignedCount === 1 ? ' is' : 's are'} stored on it. Move or remove those books first.`,
+      `Cannot delete "${shelf.label}" because ${assignedCount} book${assignedCount === 1 ? ' is' : 's are'} assigned to it. Reassign or remove those books first.`,
       { bookCount: assignedCount }
     );
   }

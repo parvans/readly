@@ -159,6 +159,7 @@ describe('Readly API integration', () => {
       shelfId,
     });
     expect(bookRes.status).toBe(201);
+    expect(bookRes.body.book.status).toBe('READING');
     const bookId = bookRes.body.book.id;
 
     // Cannot delete category or shelf with assigned book
@@ -170,11 +171,21 @@ describe('Readly API integration', () => {
     expect(delShelfBlocked.status).toBe(409);
     expect(delShelfBlocked.body.error.code).toBe('SHELF_IN_USE');
 
-    // View books on shelf
-    const shelfBooks = await agent.get(`/api/shelves/${shelfId}/books`);
-    expect(shelfBooks.status).toBe(200);
-    expect(shelfBooks.body.books).toHaveLength(1);
-    expect(shelfBooks.body.books[0].title).toBe('Designing Data-Intensive Applications');
+    // Currently reading book is NOT in the Shelf
+    const shelfBooksWhileReading = await agent.get(`/api/shelves/${shelfId}/books`);
+    expect(shelfBooksWhileReading.status).toBe(200);
+    expect(shelfBooksWhileReading.body.books).toHaveLength(0);
+
+    // Once completed, the book returns to AVAILABLE and appears on the Shelf
+    await agent
+      .patch(`/api/books/${bookId}/progress`)
+      .send({ currentPage: 616 })
+      .expect(200);
+
+    const shelfBooksAfterComplete = await agent.get(`/api/shelves/${shelfId}/books`);
+    expect(shelfBooksAfterComplete.status).toBe(200);
+    expect(shelfBooksAfterComplete.body.books).toHaveLength(1);
+    expect(shelfBooksAfterComplete.body.books[0].title).toBe('Designing Data-Intensive Applications');
 
     // Delete book, then delete category and shelf
     await agent.delete(`/api/books/${bookId}`).expect(200);
@@ -221,13 +232,41 @@ describe('Readly API integration', () => {
       .send({ currentPage: 500 });
     expect(badProgress.status).toBe(400);
 
-    // Quick progress update -> IN_PROGRESS
+    // Quick progress update -> IN_PROGRESS sets status to READING
     const updatedB1 = await alice
       .patch(`/api/books/${b1.id}/progress`)
       .send({ currentPage: 103 });
     expect(updatedB1.status).toBe(200);
     expect(updatedB1.body.book.readingState).toBe('IN_PROGRESS');
     expect(updatedB1.body.book.percentComplete).toBe(25);
+    expect(updatedB1.body.book.status).toBe('READING');
+
+    // Currently reading book cannot be lent out
+    const readingLoanAttempt = await alice.post('/api/loans').send({
+      bookId: b1.id,
+      borrowerName: 'Sam',
+    });
+    expect(readingLoanAttempt.status).toBe(409);
+    expect(readingLoanAttempt.body.error.code).toBe('BOOK_CURRENTLY_READING');
+
+    // Multi-filter search by availability: READING
+    const readingFiltered = await alice.get('/api/books').query({
+      q: '9780441172719',
+      categoryId: cat1.id,
+      shelfId: shelf1.id,
+      readingState: 'IN_PROGRESS',
+      availability: 'READING',
+    });
+    expect(readingFiltered.status).toBe(200);
+    expect(readingFiltered.body.books).toHaveLength(1);
+    expect(readingFiltered.body.books[0].id).toBe(b1.id);
+
+    // Complete b1 so it returns to AVAILABLE and can be lent out
+    const completedB1 = await alice
+      .patch(`/api/books/${b1.id}/progress`)
+      .send({ currentPage: 412 });
+    expect(completedB1.status).toBe(200);
+    expect(completedB1.body.book.status).toBe('AVAILABLE');
 
     // Lend b1 with past dueDate to verify overdue detection
     const loanRes = await alice.post('/api/loans').send({
@@ -239,6 +278,12 @@ describe('Readly API integration', () => {
     });
     expect(loanRes.status).toBe(201);
     const loanId = loanRes.body.loan.id;
+
+    // Cannot update reading progress while lent out
+    await alice
+      .patch(`/api/books/${b1.id}/progress`)
+      .send({ currentPage: 10 })
+      .expect(409);
 
     // Double-lending blocked
     await alice
@@ -254,7 +299,7 @@ describe('Readly API integration', () => {
       q: '9780441172719',
       categoryId: cat1.id,
       shelfId: shelf1.id,
-      readingState: 'IN_PROGRESS',
+      readingState: 'COMPLETED',
       availability: 'LENT_OUT',
     });
     expect(filtered.status).toBe(200);
@@ -262,7 +307,7 @@ describe('Readly API integration', () => {
     expect(filtered.body.books[0].id).toBe(b1.id);
     expect(filtered.body.kpis).toEqual({
       totalBooks: 2,
-      currentlyReading: 1,
+      currentlyReading: 0,
       lentOut: 1,
     });
 

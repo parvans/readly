@@ -2,6 +2,7 @@
 
 import type { Book, ReadingState } from '@/types';
 import { BookCover } from '@/components/BookCover';
+import { BOOK_STATUS_META } from '@/lib/bookStatus';
 
 const stateLabels: Record<ReadingState, string> = {
   NOT_STARTED: 'Not Started',
@@ -15,6 +16,10 @@ interface BookItemProps {
 }
 
 export function BookCard({ book, onSelect }: BookItemProps) {
+  const statusMeta = BOOK_STATUS_META[book.status];
+  const shelfText =
+    book.status === 'READING' ? 'Off Shelf (Currently Reading)' : `Shelf: ${book.shelfLabel}`;
+
   return (
     <button
       type="button"
@@ -40,19 +45,11 @@ export function BookCard({ book, onSelect }: BookItemProps) {
             <span className="rounded-md bg-[var(--paper-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
               {book.categoryName || 'Uncategorized'}
             </span>
-            <span
-              className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
-                book.status === 'LENT_OUT'
-                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                  : 'bg-[var(--forest-soft)] text-[var(--forest)]'
-              }`}
-            >
-              {book.status === 'LENT_OUT' ? 'Lent Out' : 'On Shelf'}
+            <span className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}>
+              {statusMeta.label}
             </span>
           </div>
-          <p className="mt-1.5 truncate text-[11px] text-[var(--ink-muted)]">
-            Shelf: {book.shelfLabel}
-          </p>
+          <p className="mt-1.5 truncate text-[11px] text-[var(--ink-muted)]">{shelfText}</p>
         </div>
       </div>
 
@@ -75,6 +72,9 @@ export function BookCard({ book, onSelect }: BookItemProps) {
 }
 
 export function BookRow({ book, onSelect }: BookItemProps) {
+  const statusMeta = BOOK_STATUS_META[book.status];
+  const shelfText = book.status === 'READING' ? 'Off Shelf (Reading)' : book.shelfLabel;
+
   return (
     <button
       type="button"
@@ -93,7 +93,7 @@ export function BookRow({ book, onSelect }: BookItemProps) {
             {book.title}
           </h3>
           <p className="truncate text-xs text-[var(--ink-secondary)]">
-            {book.author} · {book.categoryName} · {book.shelfLabel}
+            {book.author} · {book.categoryName} · {shelfText}
           </p>
         </div>
       </div>
@@ -112,14 +112,8 @@ export function BookRow({ book, onSelect }: BookItemProps) {
           </div>
         </div>
 
-        <span
-          className={`rounded-md px-2 py-1 text-xs font-medium ${
-            book.status === 'LENT_OUT'
-              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-              : 'bg-[var(--forest-soft)] text-[var(--forest)]'
-          }`}
-        >
-          {book.status === 'LENT_OUT' ? 'Lent Out' : 'On Shelf'}
+        <span className={`rounded-md px-2 py-1 text-xs font-medium ${statusMeta.badgeClass}`}>
+          {statusMeta.label}
         </span>
       </div>
     </button>

@@ -393,7 +393,8 @@ export default function ShelvesAndCategoriesPage() {
                     </p>
                   ) : shelfBooks.length === 0 ? (
                     <p className="mt-3 text-xs text-[var(--ink-muted)]">
-                      No books are currently assigned to this shelf.
+                      No books are currently sitting on this shelf. Books marked as Currently Reading
+                      stay off the shelf until completed or reset.
                     </p>
                   ) : (
                     <ul className="mt-3 divide-y divide-[var(--paper-border)]">

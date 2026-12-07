@@ -10,7 +10,7 @@ import { BookSideDrawer } from '@/components/BookSideDrawer';
 import { booksApi, categoriesApi, shelvesApi } from '@/lib/api';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useUIStore } from '@/store/useUIStore';
-import type { Book, Category, LibraryKPIs, ReadingState, Shelf } from '@/types';
+import type { Book, BookStatus, Category, LibraryKPIs, ReadingState, Shelf } from '@/types';
 
 export default function DashboardPage() {
   const {
@@ -229,13 +229,14 @@ export default function DashboardPage() {
                 <select
                   value={filters.availability}
                   onChange={(e) =>
-                    setFilter('availability', e.target.value as 'AVAILABLE' | 'LENT_OUT' | '')
+                    setFilter('availability', e.target.value as BookStatus | '')
                   }
                   aria-label="Filter by Availability"
                   className="rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-2.5 py-2 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
                 >
                   <option value="">All Availability</option>
                   <option value="AVAILABLE">On Shelf</option>
+                  <option value="READING">Reading</option>
                   <option value="LENT_OUT">Lent Out</option>
                 </select>
 

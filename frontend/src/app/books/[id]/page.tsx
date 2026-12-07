@@ -9,7 +9,9 @@ import { AuthGuard } from '@/components/AuthGuard';
 import { BookCover } from '@/components/BookCover';
 import { BookFormModal } from '@/components/BookFormModal';
 import { LendBookModal } from '@/components/LendBookModal';
+import { ReadingProgressCard } from '@/components/ReadingProgressCard';
 import { ApiError, booksApi, categoriesApi, loansApi, shelvesApi } from '@/lib/api';
+import { BOOK_STATUS_META } from '@/lib/bookStatus';
 import type { Book, Category, Loan, Shelf } from '@/types';
 
 export default function BookDetailPage() {
@@ -23,9 +25,7 @@ export default function BookDetailPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [shelves, setShelves] = useState<Shelf[]>([]);
 
-  const [pageInput, setPageInput] = useState('0');
   const [loading, setLoading] = useState(true);
-  const [savingPage, setSavingPage] = useState(false);
   const [returning, setReturning] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -47,7 +47,6 @@ export default function BookDetailPage() {
       setBook(bookRes.book);
       setActiveLoan(bookRes.activeLoan);
       setLoanHistory(bookRes.loanHistory);
-      setPageInput(String(bookRes.book.currentPage));
       setCategories(catRes.categories);
       setShelves(shelfRes.shelves);
     } catch (err) {
@@ -61,26 +60,22 @@ export default function BookDetailPage() {
     void loadData();
   }, [loadData]);
 
-  const handleUpdateProgress = async () => {
+  const handleUpdateProgress = async (nextPage: number) => {
     if (!book) return;
     setError('');
     setNotice('');
-    const nextPage = Number(pageInput);
-    if (!Number.isInteger(nextPage) || nextPage < 0 || nextPage > book.totalPages) {
-      setError(`Current page must be a whole number between 0 and ${book.totalPages}.`);
-      return;
-    }
-
-    setSavingPage(true);
     try {
       const res = await booksApi.updateProgress(book.id, nextPage);
       setBook(res.book);
-      setPageInput(String(res.book.currentPage));
-      setNotice('Reading progress updated.');
+      setNotice(
+        res.book.readingState === 'COMPLETED'
+          ? 'Book marked as completed.'
+          : nextPage === 0
+          ? 'Reading progress reset for re-read.'
+          : 'Reading progress updated.'
+      );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update reading progress');
-    } finally {
-      setSavingPage(false);
     }
   };
 
@@ -192,7 +187,9 @@ export default function BookDetailPage() {
                         <div>
                           <dt className="text-[var(--ink-muted)]">Physical Shelf</dt>
                           <dd className="mt-0.5 font-medium text-[var(--ink-primary)]">
-                            {book.shelfLabel}
+                            {book.status === 'READING'
+                              ? `Off shelf (home: ${book.shelfLabel})`
+                              : book.shelfLabel}
                           </dd>
                         </div>
                         <div>
@@ -205,13 +202,9 @@ export default function BookDetailPage() {
                           <dt className="text-[var(--ink-muted)]">Availability</dt>
                           <dd className="mt-0.5">
                             <span
-                              className={`inline-block rounded-md px-2 py-0.5 font-medium ${
-                                book.status === 'LENT_OUT'
-                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                  : 'bg-[var(--forest-soft)] text-[var(--forest)]'
-                              }`}
+                              className={`inline-block rounded-md px-2 py-0.5 font-medium ${BOOK_STATUS_META[book.status].badgeClass}`}
                             >
-                              {book.status === 'LENT_OUT' ? 'Lent Out' : 'Available on Shelf'}
+                              {BOOK_STATUS_META[book.status].detailLabel}
                             </span>
                           </dd>
                         </div>
@@ -221,52 +214,11 @@ export default function BookDetailPage() {
                 </section>
 
                 <div className="grid gap-6 md:grid-cols-2">
-                  {/* Reading Progress Updater */}
-                  <section className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-                        Reading Progress
-                      </h2>
-                      <span className="text-xs font-medium text-[var(--ink-secondary)]">
-                        {book.readingState === 'NOT_STARTED'
-                          ? 'Not Started'
-                          : book.readingState === 'COMPLETED'
-                          ? 'Completed'
-                          : 'In Progress'}{' '}
-                        ({book.percentComplete}%)
-                      </span>
-                    </div>
-
-                    <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[var(--paper-muted)]">
-                      <div
-                        className="h-full rounded-full bg-[var(--accent)] transition-all"
-                        style={{ width: `${book.percentComplete}%` }}
-                      />
-                    </div>
-
-                    <div className="mt-4 flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={0}
-                        max={book.totalPages}
-                        value={pageInput}
-                        onChange={(e) => setPageInput(e.target.value)}
-                        aria-label="Current page"
-                        className="w-28 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm tabular-nums text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
-                      />
-                      <span className="text-xs text-[var(--ink-muted)]">
-                        of {book.totalPages} pages
-                      </span>
-                      <button
-                        type="button"
-                        disabled={savingPage}
-                        onClick={handleUpdateProgress}
-                        className="ml-auto rounded-lg bg-[var(--ink-primary)] px-4 py-2 text-xs font-medium text-[var(--paper-bg)] transition hover:opacity-90 disabled:opacity-50"
-                      >
-                        {savingPage ? 'Saving...' : 'Save Page'}
-                      </button>
-                    </div>
-                  </section>
+                  <ReadingProgressCard
+                    book={book}
+                    variant="detail"
+                    onUpdateProgress={handleUpdateProgress}
+                  />
 
                   {/* Active Lending Status */}
                   <section className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
@@ -295,6 +247,20 @@ export default function BookDetailPage() {
                         >
                           <CheckCircle2 className="h-4 w-4" />
                           {returning ? 'Marking Returned...' : 'Mark Returned'}
+                        </button>
+                      </div>
+                    ) : book.status === 'READING' ? (
+                      <div className="mt-3">
+                        <p className="text-xs text-[var(--ink-secondary)]">
+                          Currently reading — books in progress are off the shelf and cannot be lent
+                          until completed or reset.
+                        </p>
+                        <button
+                          type="button"
+                          disabled
+                          className="mt-4 cursor-not-allowed rounded-lg bg-[var(--paper-muted)] px-4 py-2 text-xs font-medium text-[var(--ink-muted)]"
+                        >
+                          Lend Book
                         </button>
                       </div>
                     ) : (

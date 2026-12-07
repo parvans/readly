@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, X } from 'lucide-react';
 import { ApiError, booksApi, loansApi } from '@/lib/api';
+import { BOOK_STATUS_META } from '@/lib/bookStatus';
 import type { Book, Loan } from '@/types';
 import { BookCover } from '@/components/BookCover';
 import { LendBookModal } from '@/components/LendBookModal';
+import { ReadingProgressCard } from '@/components/ReadingProgressCard';
 
 interface BookSideDrawerProps {
   bookId: string | null;
@@ -18,8 +20,6 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
   const [book, setBook] = useState<Book | null>(null);
   const [activeLoan, setActiveLoan] = useState<Loan | null>(null);
   const [loading, setLoading] = useState(false);
-  const [pageInput, setPageInput] = useState('0');
-  const [savingProgress, setSavingProgress] = useState(false);
   const [returningLoan, setReturningLoan] = useState(false);
   const [lendOpen, setLendOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -43,7 +43,6 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
         if (cancelled) return;
         setBook(res.book);
         setActiveLoan(res.activeLoan);
-        setPageInput(String(res.book.currentPage));
       })
       .catch((err) => {
         if (cancelled) return;
@@ -60,28 +59,24 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
 
   if (!bookId) return null;
 
-  const handleSaveProgress = async (nextPageValue?: number) => {
+  const handleSaveProgress = async (targetPage: number) => {
     if (!book) return;
     setError('');
     setFeedback('');
 
-    const targetPage = nextPageValue ?? Number(pageInput);
-    if (!Number.isInteger(targetPage) || targetPage < 0 || targetPage > book.totalPages) {
-      setError(`Enter a whole page number between 0 and ${book.totalPages}.`);
-      return;
-    }
-
-    setSavingProgress(true);
     try {
       const { book: updated } = await booksApi.updateProgress(book.id, targetPage);
       setBook(updated);
-      setPageInput(String(updated.currentPage));
-      setFeedback('Progress saved.');
+      setFeedback(
+        updated.readingState === 'COMPLETED'
+          ? 'Book marked completed!'
+          : targetPage === 0
+          ? 'Reading progress reset for re-read.'
+          : 'Progress saved.'
+      );
       onUpdated();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update progress');
-    } finally {
-      setSavingProgress(false);
     }
   };
 
@@ -151,86 +146,27 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
                       {book.categoryName}
                     </span>
                     <span className="rounded-md bg-[var(--paper-muted)] px-2 py-0.5 text-xs text-[var(--ink-secondary)]">
-                      {book.shelfLabel}
+                      {book.status === 'READING'
+                        ? `Off shelf (home: ${book.shelfLabel})`
+                        : book.shelfLabel}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <section className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
-                    Edit Progress
-                  </h3>
-                  <span className="text-xs font-medium text-[var(--ink-secondary)]">
-                    {book.percentComplete}% ·{' '}
-                    {book.readingState === 'NOT_STARTED'
-                      ? 'Not Started'
-                      : book.readingState === 'COMPLETED'
-                      ? 'Completed'
-                      : 'In Progress'}
-                  </span>
-                </div>
-
-                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--paper-muted)]">
-                  <div
-                    className="h-full rounded-full bg-[var(--accent)] transition-all"
-                    style={{ width: `${book.percentComplete}%` }}
-                  />
-                </div>
-
-                <div className="mt-3 flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    max={book.totalPages}
-                    value={pageInput}
-                    onChange={(e) => setPageInput(e.target.value)}
-                    aria-label="Current page"
-                    className="w-24 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-surface)] px-3 py-1.5 text-sm tabular-nums text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
-                  />
-                  <span className="text-xs text-[var(--ink-muted)]">/ {book.totalPages} pp</span>
-                  <button
-                    type="button"
-                    disabled={savingProgress}
-                    onClick={() => handleSaveProgress()}
-                    className="ml-auto rounded-lg bg-[var(--ink-primary)] px-3 py-1.5 text-xs font-medium text-[var(--paper-bg)] transition hover:opacity-90 disabled:opacity-50"
-                  >
-                    {savingProgress ? 'Saving...' : 'Update'}
-                  </button>
-                </div>
-
-                <div className="mt-2.5 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleSaveProgress(Math.min(book.totalPages, book.currentPage + 10))
-                    }
-                    className="rounded-md border border-[var(--paper-border)] bg-[var(--paper-surface)] px-2.5 py-1 text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                  >
-                    +10 pages
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSaveProgress(book.totalPages)}
-                    className="rounded-md border border-[var(--paper-border)] bg-[var(--paper-surface)] px-2.5 py-1 text-xs text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                  >
-                    Mark Completed
-                  </button>
-                </div>
-              </section>
+              <ReadingProgressCard
+                book={book}
+                variant="drawer"
+                onUpdateProgress={handleSaveProgress}
+              />
 
               <section className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Lending</h3>
                   <span
-                    className={`rounded-md px-2 py-0.5 text-xs font-medium ${
-                      book.status === 'LENT_OUT'
-                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                        : 'bg-[var(--forest-soft)] text-[var(--forest)]'
-                    }`}
+                    className={`rounded-md px-2 py-0.5 text-xs font-medium ${BOOK_STATUS_META[book.status].badgeClass}`}
                   >
-                    {book.status === 'LENT_OUT' ? 'Lent Out' : 'On Shelf'}
+                    {BOOK_STATUS_META[book.status].label}
                   </span>
                 </div>
 
@@ -257,10 +193,26 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
                       {returningLoan ? 'Returning...' : 'Mark Returned'}
                     </button>
                   </div>
+                ) : book.status === 'READING' ? (
+                  <div className="mt-3">
+                    <p className="text-xs text-[var(--ink-secondary)]">
+                      Currently reading — books in progress are off the shelf and cannot be lent
+                      until completed or reset.
+                    </p>
+                    <button
+                      type="button"
+                      disabled
+                      className="mt-3 w-full cursor-not-allowed rounded-lg bg-[var(--paper-muted)] px-3 py-2 text-xs font-medium text-[var(--ink-muted)]"
+                    >
+                      Lend Book
+                    </button>
+                  </div>
                 ) : (
                   <div className="mt-3">
                     <p className="text-xs text-[var(--ink-secondary)]">
-                      Currently available on your shelf.
+                      {book.readingState === 'COMPLETED'
+                        ? 'Finished reading — currently on your shelf and ready to lend.'
+                        : 'Currently available on your shelf.'}
                     </p>
                     <button
                       type="button"

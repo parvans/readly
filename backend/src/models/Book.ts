@@ -1,6 +1,6 @@
 import mongoose, { Schema, type Document, type Model, type Types } from 'mongoose';
 
-export type BookStatus = 'AVAILABLE' | 'LENT_OUT';
+export type BookStatus = 'AVAILABLE' | 'READING' | 'LENT_OUT';
 
 export interface IBook extends Document {
   userId: Types.ObjectId;
@@ -80,7 +80,7 @@ const bookSchema = new Schema<IBook>(
     },
     status: {
       type: String,
-      enum: ['AVAILABLE', 'LENT_OUT'],
+      enum: ['AVAILABLE', 'READING', 'LENT_OUT'],
       default: 'AVAILABLE',
       required: true,
     },

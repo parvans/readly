@@ -1,12 +1,12 @@
 import { create } from 'zustand';
-import type { ReadingState, ThemePreference } from '@/types';
+import type { BookStatus, ReadingState, ThemePreference } from '@/types';
 
 export interface DashboardFilters {
   q: string;
   categoryId: string;
   shelfId: string;
   readingState: ReadingState | '';
-  availability: 'AVAILABLE' | 'LENT_OUT' | '';
+  availability: BookStatus | '';
 }
 
 interface UIState {

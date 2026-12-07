@@ -5,7 +5,7 @@ import { Book } from '../models/Book.js';
 import { Category } from '../models/Category.js';
 import { Loan } from '../models/Loan.js';
 import { Shelf } from '../models/Shelf.js';
-import { serializeBook } from '../utils/bookProgress.js';
+import { serializeBook, deriveBookProgress } from '../utils/bookProgress.js';
 import { AppError } from '../utils/errors.js';
 
 const optionalUrlSchema = z
@@ -121,7 +121,7 @@ export async function listBooks(req: Request, res: Response): Promise<void> {
     filter.shelfId = new mongoose.Types.ObjectId(shelfId);
   }
 
-  if (availability === 'AVAILABLE' || availability === 'LENT_OUT') {
+  if (availability === 'AVAILABLE' || availability === 'READING' || availability === 'LENT_OUT') {
     filter.status = availability;
   }
 
@@ -207,6 +207,9 @@ export async function createBook(req: Request, res: Response): Promise<void> {
     parsed.shelfId
   );
 
+  const { readingState } = deriveBookProgress(parsed.currentPage, parsed.totalPages);
+  const initialStatus = readingState === 'IN_PROGRESS' ? 'READING' : 'AVAILABLE';
+
   const book = await Book.create({
     userId: req.user!.id,
     title: parsed.title,
@@ -217,7 +220,7 @@ export async function createBook(req: Request, res: Response): Promise<void> {
     coverImageUrl: parsed.coverImageUrl,
     categoryId: parsed.categoryId,
     shelfId: parsed.shelfId,
-    status: 'AVAILABLE',
+    status: initialStatus,
   });
 
   res.status(201).json({
@@ -277,6 +280,18 @@ export async function updateBook(req: Request, res: Response): Promise<void> {
     );
   }
 
+  if (
+    book.status === 'LENT_OUT' &&
+    (parsed.currentPage !== undefined || parsed.totalPages !== undefined) &&
+    (nextCurrentPage !== book.currentPage || nextTotalPages !== book.totalPages)
+  ) {
+    throw new AppError(
+      409,
+      'BOOK_LENT_OUT',
+      'Cannot update reading progress while this book is lent out. Mark it returned first.'
+    );
+  }
+
   await verifyCategoryAndShelf(req.user!.id, parsed.categoryId, parsed.shelfId);
 
   if (parsed.title !== undefined) book.title = parsed.title;
@@ -290,6 +305,11 @@ export async function updateBook(req: Request, res: Response): Promise<void> {
   }
   if (parsed.shelfId !== undefined) {
     book.shelfId = new mongoose.Types.ObjectId(parsed.shelfId);
+  }
+
+  if (book.status !== 'LENT_OUT') {
+    const { readingState } = deriveBookProgress(book.currentPage, book.totalPages);
+    book.status = readingState === 'IN_PROGRESS' ? 'READING' : 'AVAILABLE';
   }
 
   await book.save();
@@ -308,6 +328,14 @@ export async function updateBookProgress(req: Request, res: Response): Promise<v
     throw new AppError(404, 'BOOK_NOT_FOUND', 'Book not found');
   }
 
+  if (book.status === 'LENT_OUT') {
+    throw new AppError(
+      409,
+      'BOOK_LENT_OUT',
+      'Cannot update reading progress while this book is lent out. Mark it returned first.'
+    );
+  }
+
   if (currentPage > book.totalPages) {
     throw new AppError(
       400,
@@ -317,6 +345,8 @@ export async function updateBookProgress(req: Request, res: Response): Promise<v
   }
 
   book.currentPage = currentPage;
+  const { readingState } = deriveBookProgress(book.currentPage, book.totalPages);
+  book.status = readingState === 'IN_PROGRESS' ? 'READING' : 'AVAILABLE';
   await book.save();
   await book.populate([
     { path: 'categoryId', select: 'name' },
