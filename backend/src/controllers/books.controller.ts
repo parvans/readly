@@ -74,6 +74,7 @@ export async function listBooks(req: Request, res: Response): Promise<void> {
   const andConditions: Record<string, unknown>[] = [];
 
   if (q) {
+    // Creates a regular expression to match the search query.
     const regex = new RegExp(escapeRegex(q), 'i');
     andConditions.push({
       $or: [{ title: regex }, { author: regex }, { isbn: regex }],
