@@ -339,4 +339,73 @@ describe('Readly API integration', () => {
     expect(bobBooks.body.books).toHaveLength(0);
     await bob.get(`/api/books/${b2.id}`).expect(404);
   });
+
+  it('paginates books at 10 per page by default with deterministic ordering and clamping', async () => {
+    const agent = await registerAgent('pager@example.com');
+    const cat = (await agent.post('/api/categories').send({ name: 'Tech' })).body.category;
+    const shelf = (await agent.post('/api/shelves').send({ label: 'Office' })).body.shelf;
+
+    for (let i = 1; i <= 12; i++) {
+      const label = String(i).padStart(2, '0');
+      await agent
+        .post('/api/books')
+        .send({
+          title: `Book ${label}`,
+          author: `Author ${label}`,
+          totalPages: 200,
+          currentPage: 0,
+          categoryId: cat.id,
+          shelfId: shelf.id,
+        })
+        .expect(201);
+    }
+
+    const page1 = await agent.get('/api/books');
+    expect(page1.status).toBe(200);
+    expect(page1.body.books).toHaveLength(10);
+    expect(page1.body.pagination).toEqual({
+      page: 1,
+      limit: 10,
+      totalCount: 12,
+      totalPages: 2,
+      hasNextPage: true,
+      hasPrevPage: false,
+    });
+
+    const page2 = await agent.get('/api/books').query({ page: 2 });
+    expect(page2.status).toBe(200);
+    expect(page2.body.books).toHaveLength(2);
+    expect(page2.body.pagination).toEqual({
+      page: 2,
+      limit: 10,
+      totalCount: 12,
+      totalPages: 2,
+      hasNextPage: false,
+      hasPrevPage: true,
+    });
+
+    const page1Ids = new Set(page1.body.books.map((b: { id: string }) => b.id));
+    for (const book of page2.body.books) {
+      expect(page1Ids.has(book.id)).toBe(false);
+    }
+
+    // Out-of-range page clamps to last valid page
+    const clamped = await agent.get('/api/books').query({ page: 99 });
+    expect(clamped.status).toBe(200);
+    expect(clamped.body.pagination.page).toBe(2);
+    expect(clamped.body.books).toHaveLength(2);
+
+    // Search filter narrows pagination totalCount while preserving library KPIs
+    const filtered = await agent.get('/api/books').query({ q: 'Book 1' });
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.pagination).toEqual({
+      page: 1,
+      limit: 10,
+      totalCount: 3, // Book 10, Book 11, Book 12
+      totalPages: 1,
+      hasNextPage: false,
+      hasPrevPage: false,
+    });
+    expect(filtered.body.kpis.totalBooks).toBe(12);
+  });
 });

@@ -7,10 +7,19 @@ import { AuthGuard } from '@/components/AuthGuard';
 import { BookCard, BookRow } from '@/components/BookCard';
 import { BookFormModal } from '@/components/BookFormModal';
 import { BookSideDrawer } from '@/components/BookSideDrawer';
+import { PaginationControls } from '@/components/PaginationControls';
 import { booksApi, categoriesApi, shelvesApi } from '@/lib/api';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useUIStore } from '@/store/useUIStore';
-import type { Book, BookStatus, Category, LibraryKPIs, ReadingState, Shelf } from '@/types';
+import type {
+  Book,
+  BookPagination,
+  BookStatus,
+  Category,
+  LibraryKPIs,
+  ReadingState,
+  Shelf,
+} from '@/types';
 
 export default function DashboardPage() {
   const {
@@ -22,7 +31,9 @@ export default function DashboardPage() {
     isAddBookOpen,
     setAddBookOpen,
     filters,
+    page,
     setFilter,
+    setPage,
     resetFilters,
   } = useUIStore();
 
@@ -32,6 +43,14 @@ export default function DashboardPage() {
     totalBooks: 0,
     currentlyReading: 0,
     lentOut: 0,
+  });
+  const [pagination, setPagination] = useState<BookPagination>({
+    page: 1,
+    limit: 10,
+    totalCount: 0,
+    totalPages: 1,
+    hasNextPage: false,
+    hasPrevPage: false,
   });
   const [categories, setCategories] = useState<Category[]>([]);
   const [shelves, setShelves] = useState<Shelf[]>([]);
@@ -47,6 +66,8 @@ export default function DashboardPage() {
       shelfId: filters.shelfId,
       readingState: filters.readingState,
       availability: filters.availability,
+      page,
+      limit: 10,
     }),
     [
       debouncedSearch,
@@ -54,6 +75,7 @@ export default function DashboardPage() {
       filters.shelfId,
       filters.readingState,
       filters.availability,
+      page,
     ]
   );
 
@@ -73,17 +95,21 @@ export default function DashboardPage() {
     try {
       const [filteredRes, readingRes] = await Promise.all([
         booksApi.list(effectiveFilters),
-        booksApi.list({ readingState: 'IN_PROGRESS' }),
+        booksApi.list({ readingState: 'IN_PROGRESS', limit: 50 }),
       ]);
       setBooks(filteredRes.books);
       setKpis(filteredRes.kpis);
+      setPagination(filteredRes.pagination);
+      if (filteredRes.pagination.page !== page) {
+        setPage(filteredRes.pagination.page);
+      }
       setCurrentlyReadingBooks(readingRes.books);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load books');
     } finally {
       setLoading(false);
     }
-  }, [effectiveFilters]);
+  }, [effectiveFilters, page, setPage]);
 
   useEffect(() => {
     void loadMetadata();
@@ -288,7 +314,8 @@ export default function DashboardPage() {
                 All Books
               </h2>
               <span className="text-xs text-[var(--ink-muted)]">
-                {books.length} {books.length === 1 ? 'book' : 'books'}
+                {pagination.totalCount} {pagination.totalCount === 1 ? 'book' : 'books'}
+                {pagination.totalPages > 1 ? ` · Page ${pagination.page} of ${pagination.totalPages}` : ''}
               </span>
             </div>
 
@@ -342,6 +369,16 @@ export default function DashboardPage() {
                   <BookRow key={book.id} book={book} onSelect={openBookDrawer} />
                 ))}
               </div>
+            )}
+
+            {!loading && (
+              <PaginationControls
+                pagination={pagination}
+                onPageChange={(nextPage) => {
+                  setPage(nextPage);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
             )}
           </section>
         </main>

@@ -57,6 +57,14 @@ function extractRefId(ref: PopulatedRef): string {
   return ref.toString();
 }
 
+/**
+ * 
+ * @param book 
+ * @param categoryNameOverride 
+ * @param shelfLabelOverride 
+ * @returns 
+ * This is a function that serializes a book to a BookDTO.
+ */
 export function serializeBook(
   book: IBook | (Record<string, unknown> & { _id: { toString(): string } }),
   categoryNameOverride?: string,

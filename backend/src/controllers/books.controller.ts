@@ -87,6 +87,16 @@ async function verifyCategoryAndShelf(
   return results;
 }
 
+const DEFAULT_PAGE_LIMIT = 10;
+const MAX_PAGE_LIMIT = 50;
+//This function is used to parse the page and limit parameters from the request query. 
+// It handles non-string and non-number inputs, as well as negative or zero values.
+function parsePositiveInt(raw: unknown, fallback: number): number {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return fallback; 
+  const parsed = Number.parseInt(String(raw), 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : fallback;
+}
+
 export async function listBooks(req: Request, res: Response): Promise<void> {
   const userObjectId = new mongoose.Types.ObjectId(req.user!.id);
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
@@ -96,6 +106,8 @@ export async function listBooks(req: Request, res: Response): Promise<void> {
     typeof req.query.readingState === 'string' ? req.query.readingState.trim() : '';
   const availability =
     typeof req.query.availability === 'string' ? req.query.availability.trim() : '';
+  const requestedPage = parsePositiveInt(req.query.page, 1);
+  const limit = Math.min(MAX_PAGE_LIMIT, parsePositiveInt(req.query.limit, DEFAULT_PAGE_LIMIT));
 
   const filter: Record<string, unknown> = { userId: userObjectId };
   const andConditions: Record<string, unknown>[] = [];
@@ -143,12 +155,8 @@ export async function listBooks(req: Request, res: Response): Promise<void> {
     filter.$and = andConditions;
   }
 
-  const [books, kpiStats] = await Promise.all([
-    Book.find(filter)
-      .populate('categoryId', 'name')
-      .populate('shelfId', 'label')
-      .sort({ updatedAt: -1 })
-      .lean(),
+  const [totalCount, kpiStats] = await Promise.all([
+    Book.countDocuments(filter),
     Book.aggregate<{ totalBooks: number; currentlyReading: number; lentOut: number }>([
       { $match: { userId: userObjectId } },
       {
@@ -179,6 +187,21 @@ export async function listBooks(req: Request, res: Response): Promise<void> {
     ]),
   ]);
 
+  const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+  const currentPage = Math.min(requestedPage, totalPages);
+  const skip = (currentPage - 1) * limit;
+
+  const books =
+    totalCount > 0
+      ? await Book.find(filter)
+          .populate('categoryId', 'name')
+          .populate('shelfId', 'label')
+          .sort({ updatedAt: -1, _id: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean()
+      : [];
+
   const kpis = kpiStats[0] ?? { totalBooks: 0, currentlyReading: 0, lentOut: 0 };
 
   res.status(200).json({
@@ -187,6 +210,14 @@ export async function listBooks(req: Request, res: Response): Promise<void> {
       totalBooks: kpis.totalBooks,
       currentlyReading: kpis.currentlyReading,
       lentOut: kpis.lentOut,
+    },
+    pagination: {
+      page: currentPage,
+      limit,
+      totalCount,
+      totalPages,
+      hasNextPage: currentPage < totalPages,
+      hasPrevPage: currentPage > 1,
     },
   });
 }

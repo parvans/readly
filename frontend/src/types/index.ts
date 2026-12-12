@@ -53,6 +53,15 @@ export interface LibraryKPIs {
   lentOut: number;
 }
 
+export interface BookPagination {
+  page: number;
+  limit: number;
+  totalCount: number;
+  totalPages: number;
+  hasNextPage: boolean;
+  hasPrevPage: boolean;
+}
+
 export interface Loan {
   id: string;
   bookId: string;

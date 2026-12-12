@@ -1,6 +1,7 @@
 import type {
   AuthUser,
   Book,
+  BookPagination,
   BookStatus,
   Category,
   LibraryKPIs,
@@ -77,6 +78,8 @@ export interface BookFiltersQuery {
   shelfId?: string;
   readingState?: ReadingState | '';
   availability?: BookStatus | '';
+  page?: number;
+  limit?: number;
 }
 
 export interface BookPayload {
@@ -98,8 +101,14 @@ export const booksApi = {
     if (filters.shelfId) params.set('shelfId', filters.shelfId);
     if (filters.readingState) params.set('readingState', filters.readingState);
     if (filters.availability) params.set('availability', filters.availability);
+    if (filters.page) params.set('page', String(filters.page));
+    if (filters.limit) params.set('limit', String(filters.limit));
     const qs = params.toString();
-    return apiFetch<{ books: Book[]; kpis: LibraryKPIs }>(`/api/books${qs ? `?${qs}` : ''}`);
+    return apiFetch<{
+      books: Book[];
+      kpis: LibraryKPIs;
+      pagination: BookPagination;
+    }>(`/api/books${qs ? `?${qs}` : ''}`);
   },
   get: (id: string) =>
     apiFetch<{ book: Book; activeLoan: Loan | null; loanHistory: Loan[] }>(`/api/books/${id}`),
