@@ -50,9 +50,9 @@
 - Multi-user household roles
 
 ## 4.LOGIN SYSTEM
-* **Login:** User can login with email and password.
+* **Login:** User can login with email and password or Google Account.
 * **Logout:** User can logout from the application.
-* **Register:** User can register with email and password.
+* **Register:** User can register with email and password or Google Account.
 * **Forgot Password:** User can reset their password.
 
 ## 4. Pages & Route Structure (5 Pages Total)
