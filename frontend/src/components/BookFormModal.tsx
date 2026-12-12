@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { X, Plus } from 'lucide-react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { Loader2, Plus, ScanBarcode, Search, X } from 'lucide-react';
+import { IsbnCameraScanner } from '@/components/IsbnCameraScanner';
 import { ApiError, booksApi, categoriesApi, shelvesApi } from '@/lib/api';
 import type { Book, Category, Shelf } from '@/types';
 
@@ -14,7 +16,14 @@ interface BookFormModalProps {
   onCategoryCreated: (category: Category) => void;
   onShelfCreated: (shelf: Shelf) => void;
   initialBook?: Book | null;
+  startInScanMode?: boolean;
 }
+
+const SOURCE_LABELS: Record<'google_books' | 'open_library' | 'merged', string> = {
+  google_books: 'Google Books',
+  open_library: 'Open Library',
+  merged: 'Google Books & Open Library',
+};
 
 export function BookFormModal({
   open,
@@ -25,6 +34,7 @@ export function BookFormModal({
   onCategoryCreated,
   onShelfCreated,
   initialBook,
+  startInScanMode = false,
 }: BookFormModalProps) {
   const isEdit = Boolean(initialBook);
 
@@ -38,7 +48,11 @@ export function BookFormModal({
     initialBook ? String(initialBook.currentPage) : '0'
   );
   const [isCompleted, setIsCompleted] = useState(
-    Boolean(initialBook && initialBook.totalPages > 0 && initialBook.currentPage >= initialBook.totalPages)
+    Boolean(
+      initialBook &&
+        initialBook.totalPages > 0 &&
+        initialBook.currentPage >= initialBook.totalPages
+    )
   );
   const [coverImageUrl, setCoverImageUrl] = useState(initialBook?.coverImageUrl ?? '');
   const [categoryId, setCategoryId] = useState(
@@ -51,11 +65,19 @@ export function BookFormModal({
   const [showNewShelf, setShowNewShelf] = useState(false);
   const [newShelfLabel, setNewShelfLabel] = useState('');
 
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupNotice, setLookupNotice] = useState('');
+  const [duplicateBook, setDuplicateBook] = useState<{ id: string; title: string } | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setScannerOpen(false);
+      return;
+    }
     setTitle(initialBook?.title ?? '');
     setAuthor(initialBook?.author ?? '');
     setIsbn(initialBook?.isbn ?? '');
@@ -75,9 +97,13 @@ export function BookFormModal({
     setNewCatName('');
     setShowNewShelf(false);
     setNewShelfLabel('');
+    setScannerOpen(Boolean(startInScanMode && !initialBook));
+    setLookingUp(false);
+    setLookupNotice('');
+    setDuplicateBook(null);
     setError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialBook]);
+  }, [open, initialBook, startInScanMode]);
 
   useEffect(() => {
     if (open && !categoryId && categories.length > 0) {
@@ -90,6 +116,59 @@ export function BookFormModal({
       setShelfId(shelves[0].id);
     }
   }, [open, shelfId, shelves]);
+
+  const handleIsbnLookup = useCallback(
+    async (rawIsbn: string) => {
+      const cleaned = rawIsbn.trim();
+      if (!cleaned) {
+        setError('Enter or scan an ISBN first.');
+        return;
+      }
+
+      setError('');
+      setLookupNotice('');
+      setDuplicateBook(null);
+      setLookingUp(true);
+
+      try {
+        const res = await booksApi.lookupByIsbn(cleaned);
+        setIsbn(res.book.isbn);
+        if (res.book.title) setTitle(res.book.title);
+        if (res.book.author) setAuthor(res.book.author);
+        if (res.book.totalPages) {
+          const pagesStr = String(res.book.totalPages);
+          setTotalPages(pagesStr);
+          if (isCompleted) {
+            setCurrentPage(pagesStr);
+          }
+        }
+        if (res.book.coverImageUrl) setCoverImageUrl(res.book.coverImageUrl);
+        if (res.existingBook) setDuplicateBook(res.existingBook);
+
+        const missingPagesNote = res.book.totalPages
+          ? ''
+          : ' Total pages was not listed—please enter it below.';
+        setLookupNotice(
+          `Details filled from ${SOURCE_LABELS[res.book.source]}.${missingPagesNote} Choose a Category & Shelf to save.`
+        );
+      } catch (err) {
+        setIsbn(cleaned);
+        setError(err instanceof ApiError ? err.message : 'Could not look up ISBN');
+      } finally {
+        setLookingUp(false);
+      }
+    },
+    [isCompleted]
+  );
+
+  const handleBarcodeDetected = useCallback(
+    (detectedIsbn: string) => {
+      setScannerOpen(false);
+      setIsbn(detectedIsbn);
+      void handleIsbnLookup(detectedIsbn);
+    },
+    [handleIsbnLookup]
+  );
 
   if (!open) return null;
 
@@ -152,9 +231,10 @@ export function BookFormModal({
         categoryId,
         shelfId,
       };
-      const res = isEdit && initialBook
-        ? await booksApi.update(initialBook.id, payload)
-        : await booksApi.create(payload);
+      const res =
+        isEdit && initialBook
+          ? await booksApi.update(initialBook.id, payload)
+          : await booksApi.create(payload);
       onSaved(res.book);
       onClose();
     } catch (err) {
@@ -181,11 +261,94 @@ export function BookFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          {!isEdit && (
+            <div className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-[var(--ink-primary)]">
+                    Quick Add via ISBN Barcode
+                  </p>
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    Scan the book’s barcode to auto-fill title, author, pages, and cover.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen((v) => !v)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
+                >
+                  <ScanBarcode className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  <span>{scannerOpen ? 'Hide Scanner' : 'Scan Barcode'}</span>
+                </button>
+              </div>
+
+              {scannerOpen && (
+                <div className="mt-3">
+                  <IsbnCameraScanner
+                    onDetected={handleBarcodeDetected}
+                    onClose={() => setScannerOpen(false)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           {error && (
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+            <div
+              role="alert"
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300"
+            >
               {error}
             </div>
           )}
+
+          {lookupNotice && (
+            <div className="rounded-lg border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-3 py-2 text-xs text-[var(--forest)]">
+              {lookupNotice}
+            </div>
+          )}
+
+          {duplicateBook && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+              You already have{' '}
+              <Link
+                href={`/books/${duplicateBook.id}`}
+                onClick={onClose}
+                className="font-semibold underline"
+              >
+                {duplicateBook.title}
+              </Link>{' '}
+              with this ISBN in your library.
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+              ISBN (optional)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={isbn}
+                onChange={(e) => setIsbn(e.target.value)}
+                placeholder="9781449373320"
+                className="flex-1 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+              />
+              <button
+                type="button"
+                disabled={lookingUp || !isbn.trim()}
+                onClick={() => void handleIsbnLookup(isbn)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {lookingUp ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Search className="h-3.5 w-3.5" />
+                )}
+                <span>{lookingUp ? 'Looking up...' : 'Lookup'}</span>
+              </button>
+            </div>
+          </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
@@ -201,33 +364,18 @@ export function BookFormModal({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                Author *
-              </label>
-              <input
-                type="text"
-                required
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-                placeholder="Martin Kleppmann"
-                className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                ISBN (optional)
-              </label>
-              <input
-                type="text"
-                value={isbn}
-                onChange={(e) => setIsbn(e.target.value)}
-                placeholder="9781449373320"
-                className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
-              />
-            </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
+              Author *
+            </label>
+            <input
+              type="text"
+              required
+              value={author}
+              onChange={(e) => setAuthor(e.target.value)}
+              placeholder="Martin Kleppmann"
+              className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -382,13 +530,22 @@ export function BookFormModal({
             <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
               Cover Image URL (optional)
             </label>
-            <input
-              type="url"
-              value={coverImageUrl}
-              onChange={(e) => setCoverImageUrl(e.target.value)}
-              placeholder="https://..."
-              className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
-            />
+            <div className="flex items-center gap-3">
+              <input
+                type="url"
+                value={coverImageUrl}
+                onChange={(e) => setCoverImageUrl(e.target.value)}
+                placeholder="https://..."
+                className="flex-1 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+              />
+              {coverImageUrl && (
+                <img
+                  src={coverImageUrl}
+                  alt="Cover preview"
+                  className="h-11 w-8 shrink-0 rounded border border-[var(--paper-border)] object-cover bg-[var(--paper-muted)]"
+                />
+              )}
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 border-t border-[var(--paper-border)] pt-4">

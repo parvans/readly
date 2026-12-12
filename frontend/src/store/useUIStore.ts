@@ -14,13 +14,14 @@ interface UIState {
   viewMode: 'grid' | 'list';
   selectedBookId: string | null;
   isAddBookOpen: boolean;
+  startAddBookInScanMode: boolean;
   filters: DashboardFilters;
   page: number;
   setTheme: (theme: ThemePreference) => void;
   setViewMode: (viewMode: 'grid' | 'list') => void;
   openBookDrawer: (bookId: string) => void;
   closeBookDrawer: () => void;
-  setAddBookOpen: (open: boolean) => void;
+  setAddBookOpen: (open: boolean, scanMode?: boolean) => void;
   setFilter: <K extends keyof DashboardFilters>(key: K, value: DashboardFilters[K]) => void;
   setPage: (page: number) => void;
   resetFilters: () => void;
@@ -39,6 +40,7 @@ export const useUIStore = create<UIState>((set) => ({
   viewMode: 'grid',
   selectedBookId: null,
   isAddBookOpen: false,
+  startAddBookInScanMode: false,
   filters: defaultFilters,
   page: 1,
   setTheme: (theme) => {
@@ -50,7 +52,11 @@ export const useUIStore = create<UIState>((set) => ({
   setViewMode: (viewMode) => set({ viewMode }),
   openBookDrawer: (bookId) => set({ selectedBookId: bookId }),
   closeBookDrawer: () => set({ selectedBookId: null }),
-  setAddBookOpen: (isAddBookOpen) => set({ isAddBookOpen }),
+  setAddBookOpen: (isAddBookOpen, scanMode = false) =>
+    set({
+      isAddBookOpen,
+      startAddBookInScanMode: isAddBookOpen ? scanMode : false,
+    }),
   setFilter: (key, value) =>
     set((state) => ({
       filters: { ...state.filters, [key]: value },

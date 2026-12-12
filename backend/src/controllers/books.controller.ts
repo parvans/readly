@@ -6,11 +6,13 @@ import { Loan } from '../models/Loan.js';
 import { Shelf } from '../models/Shelf.js';
 import {
   createBookSchema,
+  isbnParamSchema,
   updateBookSchema,
   updateProgressSchema,
 } from '../schemas/books.schema.js';
 import { serializeBook, deriveBookProgress } from '../utils/bookProgress.js';
 import { AppError } from '../utils/errors.js';
+import { lookupBookMetadataByIsbn, normalizeIsbn } from '../utils/isbnLookup.js';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -367,4 +369,22 @@ export async function deleteBook(req: Request, res: Response): Promise<void> {
   await book.deleteOne();
 
   res.status(200).json({ ok: true });
+}
+
+export async function lookupBookByIsbn(req: Request, res: Response): Promise<void> {
+  const { isbn } = isbnParamSchema.parse(req.params);
+
+  const [metadata, userBooksWithIsbn] = await Promise.all([
+    lookupBookMetadataByIsbn(isbn),
+    Book.find({ userId: req.user!.id, isbn: { $ne: '' } })
+      .select('title isbn')
+      .lean(),
+  ]);
+
+  const matched = userBooksWithIsbn.find((b) => normalizeIsbn(b.isbn) === isbn);
+
+  res.status(200).json({
+    book: metadata,
+    existingBook: matched ? { id: matched._id.toString(), title: matched.title } : null,
+  });
 }

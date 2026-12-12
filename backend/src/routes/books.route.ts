@@ -4,6 +4,7 @@ import {
   deleteBook,
   getBook,
   listBooks,
+  lookupBookByIsbn,
   updateBook,
   updateBookProgress,
 } from '../controllers/books.controller.js';
@@ -14,6 +15,7 @@ router.use(requireAuth);
 
 router.get('/', asyncHandler(listBooks));
 router.post('/', asyncHandler(createBook));
+router.get('/lookup/:isbn', asyncHandler(lookupBookByIsbn));
 router.get('/:id', asyncHandler(getBook));
 router.patch('/:id', asyncHandler(updateBook));
 router.patch('/:id/progress', asyncHandler(updateBookProgress));

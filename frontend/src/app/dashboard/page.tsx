@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LayoutGrid, List, Plus, RotateCcw, Search } from 'lucide-react';
+import { LayoutGrid, List, Plus, RotateCcw, ScanBarcode, Search } from 'lucide-react';
 import { AppHeader } from '@/components/AppHeader';
 import { AuthGuard } from '@/components/AuthGuard';
 import { BookCard, BookRow } from '@/components/BookCard';
@@ -29,6 +29,7 @@ export default function DashboardPage() {
     openBookDrawer,
     closeBookDrawer,
     isAddBookOpen,
+    startAddBookInScanMode,
     setAddBookOpen,
     filters,
     page,
@@ -166,14 +167,24 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setAddBookOpen(true)}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white shadow-xs transition hover:opacity-90"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Add Book</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAddBookOpen(true, true)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--paper-border)] bg-[var(--paper-surface)] px-4 py-2.5 text-sm font-medium text-[var(--ink-primary)] shadow-xs transition hover:border-[var(--accent)]"
+              >
+                <ScanBarcode className="h-4 w-4 text-[var(--accent)]" />
+                <span>Scan ISBN</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddBookOpen(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white shadow-xs transition hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" />
+                <span>Add Book</span>
+              </button>
+            </div>
           </section>
 
           {/* Top: Currently Reading Section */}
@@ -393,6 +404,7 @@ export default function DashboardPage() {
 
         <BookFormModal
           open={isAddBookOpen}
+          startInScanMode={startAddBookInScanMode}
           onClose={() => setAddBookOpen(false)}
           categories={categories}
           shelves={shelves}

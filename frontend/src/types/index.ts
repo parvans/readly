@@ -62,6 +62,21 @@ export interface BookPagination {
   hasPrevPage: boolean;
 }
 
+export interface IsbnLookupResponse {
+  book: {
+    isbn: string;
+    title: string;
+    author: string;
+    totalPages: number | null;
+    coverImageUrl: string;
+    source: 'google_books' | 'open_library' | 'merged';
+  };
+  existingBook: {
+    id: string;
+    title: string;
+  } | null;
+}
+
 export interface Loan {
   id: string;
   bookId: string;

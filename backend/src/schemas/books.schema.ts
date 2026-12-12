@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidIsbn, normalizeIsbn } from '../utils/isbnLookup.js';
 
 export const optionalUrlSchema = z
   .string()
@@ -41,4 +42,14 @@ export const updateBookSchema = z.object({
 
 export const updateProgressSchema = z.object({
   currentPage: z.coerce.number().int().min(0, 'Current page cannot be negative'),
+});
+
+export const isbnParamSchema = z.object({
+  isbn: z
+    .string()
+    .trim()
+    .transform((val) => normalizeIsbn(val))
+    .refine((val) => isValidIsbn(val), {
+      message: 'Invalid ISBN. Please scan or enter a valid 10- or 13-digit ISBN.',
+    }),
 });

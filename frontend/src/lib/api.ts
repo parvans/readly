@@ -4,6 +4,7 @@ import type {
   BookPagination,
   BookStatus,
   Category,
+  IsbnLookupResponse,
   LibraryKPIs,
   Loan,
   ReadingState,
@@ -112,6 +113,8 @@ export const booksApi = {
   },
   get: (id: string) =>
     apiFetch<{ book: Book; activeLoan: Loan | null; loanHistory: Loan[] }>(`/api/books/${id}`),
+  lookupByIsbn: (isbn: string) =>
+    apiFetch<IsbnLookupResponse>(`/api/books/lookup/${encodeURIComponent(isbn)}`),
   create: (payload: BookPayload) =>
     apiFetch<{ book: Book }>('/api/books', {
       method: 'POST',
