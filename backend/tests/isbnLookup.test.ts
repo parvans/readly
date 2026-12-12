@@ -9,6 +9,7 @@ import { Category } from '../src/models/Category.js';
 import { Shelf } from '../src/models/Shelf.js';
 import { User } from '../src/models/User.js';
 import {
+  getAlternateIsbn,
   isValidIsbn,
   lookupBookMetadataByIsbn,
   normalizeIsbn,
@@ -169,10 +170,11 @@ describe('lookupBookMetadataByIsbn', () => {
     });
   });
 
-  it('throws 404 when neither API finds a match and 502 when both APIs fail', async () => {
+  it('throws 404 when neither API finds a match and 502 when all APIs fail', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify({ totalItems: 0 }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
+      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ docs: [] }), { status: 200 }));
 
     await expect(lookupBookMetadataByIsbn('9780141036144')).rejects.toMatchObject({
       statusCode: 404,
@@ -181,11 +183,108 @@ describe('lookupBookMetadataByIsbn', () => {
 
     vi.spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('timeout'))
-      .mockResolvedValueOnce(new Response('Server Error', { status: 500 }));
+      .mockResolvedValueOnce(new Response('Server Error', { status: 500 }))
+      .mockResolvedValueOnce(new Response('Server Error', { status: 502 }));
 
     await expect(lookupBookMetadataByIsbn('9780141036144')).rejects.toMatchObject({
       statusCode: 502,
       code: 'LOOKUP_FAILED',
+    });
+  });
+
+  it('merges partial fields across multiple Google Books items and falls back to Open Library Search & Covers', async () => {
+    expect(getAlternateIsbn('9780141036144')).toBe('0141036141');
+    expect(getAlternateIsbn('0141036141')).toBe('9780141036144');
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      // 1. Google Books returns item[0] with title/author only, item[1] with pageCount
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              { volumeInfo: { title: 'Atomic Habits', authors: ['James Clear'] } },
+              { volumeInfo: { title: 'Atomic Habits', pageCount: 320 } },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      // 2. Open Library /api/books returns ISBN-10 stub with no pages or cover
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            'ISBN:0735211299': {
+              title: 'Atomic Habits',
+              authors: [{ name: 'James Clear' }],
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      // 3. Open Library /search.json returns number_of_pages_median & no cover_i
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            docs: [{ title: 'Atomic Habits', number_of_pages_median: 320 }],
+          }),
+          { status: 200 }
+        )
+      )
+      // 4. Open Library Covers HEAD returns 200 OK
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+    const result = await lookupBookMetadataByIsbn('9780735211292');
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(String(fetchSpy.mock.calls[1]?.[0])).toContain('ISBN%3A9780735211292%2CISBN%3A0735211299');
+    expect(result).toEqual({
+      isbn: '9780735211292',
+      title: 'Atomic Habits',
+      author: 'James Clear',
+      totalPages: 320,
+      coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9780735211292-L.jpg',
+      source: 'merged',
+    });
+  });
+
+  it('fills missing pages and cover from Open Library search.json when /api/books is empty', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      // Google Books returns title & author only
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [{ volumeInfo: { title: 'Deep Work', authors: ['Cal Newport'] } }],
+          }),
+          { status: 200 }
+        )
+      )
+      // Open Library /api/books empty
+      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
+      // Open Library /search.json returns median pages and cover_i
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            docs: [
+              {
+                title: 'Deep Work',
+                author_name: ['Cal Newport'],
+                number_of_pages_median: 304,
+                cover_i: 8231990,
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      );
+
+    const result = await lookupBookMetadataByIsbn('9781455586691');
+    expect(result).toEqual({
+      isbn: '9781455586691',
+      title: 'Deep Work',
+      author: 'Cal Newport',
+      totalPages: 304,
+      coverImageUrl: 'https://covers.openlibrary.org/b/id/8231990-L.jpg',
+      source: 'merged',
     });
   });
 });

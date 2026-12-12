@@ -141,8 +141,13 @@ export function BookFormModal({
           if (isCompleted) {
             setCurrentPage(pagesStr);
           }
+        } else {
+          setTotalPages('');
+          if (isCompleted) {
+            setCurrentPage('0');
+          }
         }
-        if (res.book.coverImageUrl) setCoverImageUrl(res.book.coverImageUrl);
+        setCoverImageUrl(res.book.coverImageUrl || '');
         if (res.existingBook) setDuplicateBook(res.existingBook);
 
         const missingPagesNote = res.book.totalPages
