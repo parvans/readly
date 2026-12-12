@@ -80,8 +80,7 @@ const bookSchema = new Schema<IBook>(
     },
     status: {
       type: String,
-      enum: ['AVAILABLE', 'READING', 'LENT_OUT'],
-      default: 'AVAILABLE',
+      enum: ['AVAILABLE', 'READING', 'LENT_OUT'],      default: 'AVAILABLE',
       required: true,
     },
   },
