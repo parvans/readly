@@ -1,17 +1,9 @@
 import type { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { z } from 'zod';
 import { Book } from '../models/Book.js';
 import { Category } from '../models/Category.js';
+import { categorySchema } from '../schemas/categories.schema.js';
 import { AppError } from '../utils/errors.js';
-
-const categorySchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Category name is required')
-    .max(80, 'Category name must be 80 characters or fewer'),
-});
 
 export async function listCategories(req: Request, res: Response): Promise<void> {
   const userObjectId = new mongoose.Types.ObjectId(req.user!.id);

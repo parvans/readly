@@ -1,34 +1,9 @@
 import type { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { z } from 'zod';
 import { Book } from '../models/Book.js';
 import { Loan } from '../models/Loan.js';
+import { createLoanSchema, returnLoanSchema } from '../schemas/loans.schema.js';
 import { AppError } from '../utils/errors.js';
-
-const createLoanSchema = z.object({
-  bookId: z.string().min(1, 'Book is required'),
-  borrowerName: z.string().trim().min(1, 'Borrower name is required').max(120),
-  lentDate: z
-    .string()
-    .datetime({ offset: true })
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-    .optional(),
-  dueDate: z
-    .union([
-      z.string().datetime({ offset: true }),
-      z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      z.literal(''),
-      z.null(),
-    ])
-    .optional(),
-  notes: z.string().trim().max(1000).optional().default(''),
-});
-
-const returnLoanSchema = z.object({
-  returnedDate: z
-    .union([z.string().datetime({ offset: true }), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)])
-    .optional(),
-});
 
 function parseDateInput(value: string | null | undefined): Date | null {
   if (!value) return null;

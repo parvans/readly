@@ -2,10 +2,14 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { z } from 'zod';
 import { env } from '../config/env.js';
 import { AUTH_COOKIE_NAME, signAuthToken } from '../middleware/auth.js';
 import { User, type IUser } from '../models/User.js';
+import {
+  authSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+} from '../schemas/auth.schema.js';
 import { isSmtpConfigured, sendPasswordResetEmail } from '../utils/email.js';
 import { AppError } from '../utils/errors.js';
 
@@ -13,20 +17,6 @@ export const OAUTH_STATE_COOKIE_NAME = 'readly_oauth_state';
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_URL = 'https://openidconnect.googleapis.com/v1/userinfo';
-
-const authSchema = z.object({
-  email: z.string().trim().email('Please enter a valid email address').max(254),
-  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
-});
-
-const forgotPasswordSchema = z.object({
-  email: z.string().trim().email('Please enter a valid email address').max(254),
-});
-
-const resetPasswordSchema = z.object({
-  token: z.string().trim().min(10, 'Invalid password reset token'),
-  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
-});
 
 function serializeUser(user: Pick<IUser, '_id' | 'email' | 'name' | 'avatarUrl'>) {
   return {

@@ -1,19 +1,12 @@
 import type { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { z } from 'zod';
 import { Book } from '../models/Book.js';
 import { Shelf } from '../models/Shelf.js';
+import { shelfInputSchema, type ShelfInput } from '../schemas/shelves.schema.js';
 import { serializeBook } from '../utils/bookProgress.js';
 import { AppError } from '../utils/errors.js';
 
-const shelfInputSchema = z.object({
-  label: z.string().trim().max(140).optional().default(''),
-  room: z.string().trim().max(60).optional().default(''),
-  bookcase: z.string().trim().max(60).optional().default(''),
-  shelfName: z.string().trim().max(60).optional().default(''),
-});
-
-function resolveShelfFields(input: z.infer<typeof shelfInputSchema>) {
+function resolveShelfFields(input: ShelfInput) {
   const parts = [input.room, input.bookcase, input.shelfName].filter((part) => part.length > 0);
   const label = input.label || parts.join(' / ');
   if (!label) {
