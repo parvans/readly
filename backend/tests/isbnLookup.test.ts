@@ -174,6 +174,7 @@ describe('lookupBookMetadataByIsbn', () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify({ totalItems: 0 }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
+      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ docs: [] }), { status: 200 }));
 
     await expect(lookupBookMetadataByIsbn('9780141036144')).rejects.toMatchObject({
@@ -184,7 +185,8 @@ describe('lookupBookMetadataByIsbn', () => {
     vi.spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('timeout'))
       .mockResolvedValueOnce(new Response('Server Error', { status: 500 }))
-      .mockResolvedValueOnce(new Response('Server Error', { status: 502 }));
+      .mockResolvedValueOnce(new Response('Server Error', { status: 502 }))
+      .mockResolvedValueOnce(new Response('Server Error', { status: 503 }));
 
     await expect(lookupBookMetadataByIsbn('9780141036144')).rejects.toMatchObject({
       statusCode: 502,
@@ -192,7 +194,7 @@ describe('lookupBookMetadataByIsbn', () => {
     });
   });
 
-  it('merges partial fields across multiple Google Books items and falls back to Open Library Search & Covers', async () => {
+  it('merges partial fields across multiple Google Books items and falls back to Open Library Edition, Search & Covers', async () => {
     expect(getAlternateIsbn('9780141036144')).toBe('0141036141');
     expect(getAlternateIsbn('0141036141')).toBe('9780141036144');
 
@@ -222,20 +224,28 @@ describe('lookupBookMetadataByIsbn', () => {
           { status: 200 }
         )
       )
-      // 3. Open Library /search.json returns number_of_pages_median & no cover_i
+      // 3. Open Library /isbn/:isbn.json returns 404
+      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
+      // 4. Open Library /search.json returns matching isbn + number_of_pages_median
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            docs: [{ title: 'Atomic Habits', number_of_pages_median: 320 }],
+            docs: [
+              {
+                title: 'Atomic Habits',
+                isbn: ['9780735211292'],
+                number_of_pages_median: 320,
+              },
+            ],
           }),
           { status: 200 }
         )
       )
-      // 4. Open Library Covers HEAD returns 200 OK
+      // 5. Open Library Covers HEAD returns 200 OK
       .mockResolvedValueOnce(new Response(null, { status: 200 }));
 
     const result = await lookupBookMetadataByIsbn('9780735211292');
-    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(fetchSpy).toHaveBeenCalledTimes(5);
     expect(String(fetchSpy.mock.calls[1]?.[0])).toContain('ISBN%3A9780735211292%2CISBN%3A0735211299');
     expect(result).toEqual({
       isbn: '9780735211292',
@@ -247,9 +257,9 @@ describe('lookupBookMetadataByIsbn', () => {
     });
   });
 
-  it('fills missing pages and cover from Open Library search.json when /api/books is empty', async () => {
+  it('fills missing pages and edition cover from /isbn/:isbn.json and ignores work-level /search.json covers or mismatched books', async () => {
     vi.spyOn(globalThis, 'fetch')
-      // Google Books returns title & author only
+      // 1. Google Books returns title & author only
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -258,20 +268,27 @@ describe('lookupBookMetadataByIsbn', () => {
           { status: 200 }
         )
       )
-      // Open Library /api/books empty
-      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
-      // Open Library /search.json returns median pages and cover_i
+      // 2. Open Library /api/books returns unrelated mismatched book title -> ignored
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
-            docs: [
-              {
-                title: 'Deep Work',
-                author_name: ['Cal Newport'],
-                number_of_pages_median: 304,
-                cover_i: 8231990,
-              },
-            ],
+            'ISBN:9781455586691': {
+              title: 'Completely Different Book',
+              authors: [{ name: 'Wrong Author' }],
+              number_of_pages: 999,
+              cover: { large: 'https://covers.openlibrary.org/b/id/999999-L.jpg' },
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      // 3. Open Library /isbn/:isbn.json returns matching edition with cover id 8231990
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            title: 'Deep Work',
+            number_of_pages: 304,
+            covers: [8231990],
           }),
           { status: 200 }
         )
@@ -285,6 +302,115 @@ describe('lookupBookMetadataByIsbn', () => {
       totalPages: 304,
       coverImageUrl: 'https://covers.openlibrary.org/b/id/8231990-L.jpg',
       source: 'merged',
+    });
+  });
+
+  it('never trusts search.json work-level cover_i or unmatched ISBN records', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      // 1. Google Books returns title & author only
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [{ volumeInfo: { title: 'Deep Work', authors: ['Cal Newport'] } }],
+          }),
+          { status: 200 }
+        )
+      )
+      // 2. /api/books empty
+      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
+      // 3. /isbn/:isbn.json not found
+      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
+      // 4. /search.json returns a work with cover_i and mismatched/unlisted ISBN
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            docs: [
+              {
+                title: 'Unrelated Anthology',
+                isbn: ['9780000000002'],
+                number_of_pages_median: 999,
+                cover_i: 1111111,
+              },
+              {
+                title: 'Deep Work: Rules for Focused Success',
+                isbn: ['9781455586691'],
+                number_of_pages_median: 304,
+                cover_i: 2222222,
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      // 5. Exact ISBN cover HEAD returns 404
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+
+    const result = await lookupBookMetadataByIsbn('9781455586691');
+    expect(result).toEqual({
+      isbn: '9781455586691',
+      title: 'Deep Work',
+      author: 'Cal Newport',
+      totalPages: 304,
+      coverImageUrl: '',
+      source: 'merged',
+    });
+  });
+
+  it('keeps non-Latin Unicode tokens intact and blocks unverifiable cross-script Open Library covers', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      // 1. Google Books returns Malayalam title, author, totalPages, no cover
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                volumeInfo: {
+                  title: 'ജ്വലിക്കുന്ന മനസ്സുകള്‍‍',
+                  authors: ['Abdulkalam A P J'],
+                  pageCount: 112,
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      // 2. Open Library /api/books returns cross-script transliterated stub with no author/pages and wrong cover
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            'ISBN:9788126405121': {
+              title: 'Jwalikkunna Manassukal',
+              cover: { large: 'https://covers.openlibrary.org/b/id/10479618-L.jpg' },
+            },
+          }),
+          { status: 200 }
+        )
+      )
+      // 3. /isbn/:isbn.json returns same unverifiable stub
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            title: 'Jwalikkunna Manassukal',
+            covers: [10479618],
+          }),
+          { status: 200 }
+        )
+      )
+      // 4. /search.json returns empty
+      .mockResolvedValueOnce(new Response(JSON.stringify({ docs: [] }), { status: 200 }));
+
+    const result = await lookupBookMetadataByIsbn('9788126405121');
+    // Must not call covers.openlibrary.org HEAD when Open Library edition already mismatched
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(result).toEqual({
+      isbn: '9788126405121',
+      title: 'ജ്വലിക്കുന്ന മനസ്സുകള്‍‍',
+      author: 'Abdulkalam A P J',
+      totalPages: 112,
+      coverImageUrl: '',
+      source: 'google_books',
     });
   });
 });

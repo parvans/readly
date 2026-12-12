@@ -110,6 +110,47 @@ function parsePaginationPages(pagination?: string): number | null {
   return Number.isInteger(pages) && pages > 0 ? pages : null;
 }
 
+const TITLE_STOPWORDS = new Set(['the', 'a', 'an', 'of', 'and', 'in', 'to', 'for', 'on', 'with']);
+
+function tokenizeTitle(title: string): string[] {
+  const words = title
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const meaningful = words.filter((w) => !TITLE_STOPWORDS.has(w));
+  return meaningful.length > 0 ? meaningful : words;
+}
+
+/** Check whether two titles likely refer to the same book (handles subtitles/edition suffixes). */
+export function titlesAreCompatible(titleA: string, titleB: string): boolean {
+  if (!titleA.trim() || !titleB.trim()) return true;
+  const tokensA = tokenizeTitle(titleA);
+  const tokensB = tokenizeTitle(titleB);
+  if (tokensA.length === 0 || tokensB.length === 0) return false;
+
+  const setB = new Set(tokensB);
+  const shared = tokensA.filter((t) => setB.has(t)).length;
+  const minLen = Math.min(tokensA.length, tokensB.length);
+  return shared / minLen >= 0.5;
+}
+
+/** Check whether two non-empty author strings overlap meaningfully. */
+export function authorsAreCompatible(authorA: string, authorB: string): boolean {
+  if (!authorA.trim() || !authorB.trim()) return true;
+  const tokensA = tokenizeTitle(authorA).filter((t) => t.length >= 2);
+  const tokensB = tokenizeTitle(authorB).filter((t) => t.length >= 2);
+  if (tokensA.length === 0 || tokensB.length === 0) return true;
+
+  const setB = new Set(tokensB);
+  if (tokensA.some((t) => setB.has(t))) return true;
+
+  const compactA = tokensA.join('');
+  const compactB = tokensB.join('');
+  return compactA.includes(compactB) || compactB.includes(compactA);
+}
+
 function hasCompleteBookData(data: PartialBookData | null): boolean {
   return Boolean(data && data.title && data.author && data.totalPages && data.coverImageUrl);
 }
@@ -184,24 +225,25 @@ async function fetchFromGoogleBooks(
       return { data: null, failed: false };
     }
 
-    // Prioritize items explicitly matching either ISBN-13 or ISBN-10
     const targetSet = new Set([isbn, ...(altIsbn ? [altIsbn] : [])]);
-    const sortedItems = [...items].sort((a, b) => {
-      const aMatch = (a.volumeInfo?.industryIdentifiers ?? []).some((id) =>
+    const itemMatchesIsbn = (item: GoogleVolumeItem) =>
+      (item.volumeInfo?.industryIdentifiers ?? []).some((id) =>
         targetSet.has(normalizeIsbn(id.identifier ?? ''))
       );
-      const bMatch = (b.volumeInfo?.industryIdentifiers ?? []).some((id) =>
-        targetSet.has(normalizeIsbn(id.identifier ?? ''))
-      );
-      return Number(bMatch) - Number(aMatch);
-    });
+
+    const exactMatches = items.filter(itemMatchesIsbn);
+    const candidates = exactMatches.length > 0 ? exactMatches : items;
 
     let merged: PartialBookData | null = null;
-    for (const item of sortedItems) {
+    for (const item of candidates) {
       const info = item.volumeInfo;
       if (!info?.title) continue;
+      const itemTitle = formatTitle(info.title, info.subtitle);
+      if (merged && !itemMatchesIsbn(item) && !titlesAreCompatible(merged.title, itemTitle)) {
+        continue;
+      }
       merged = mergePartialData(merged, {
-        title: formatTitle(info.title, info.subtitle),
+        title: itemTitle,
         author: (info.authors ?? []).filter(Boolean).join(', ').slice(0, 200),
         totalPages: parsePositiveInt(info.pageCount),
         coverImageUrl: pickGoogleCover(info.imageLinks),
@@ -229,8 +271,10 @@ interface OpenLibraryBookEntry {
 
 async function fetchFromOpenLibraryBooksApi(
   isbn: string,
-  altIsbn: string | null
-): Promise<{ data: PartialBookData | null; failed: boolean }> {
+  altIsbn: string | null,
+  expectedTitle?: string,
+  expectedAuthor?: string
+): Promise<{ data: PartialBookData | null; failed: boolean; mismatched: boolean }> {
   try {
     const bibkeys = altIsbn ? `ISBN:${isbn},ISBN:${altIsbn}` : `ISBN:${isbn}`;
     const params = new URLSearchParams({
@@ -244,7 +288,7 @@ async function fetchFromOpenLibraryBooksApi(
     });
 
     if (!res.ok) {
-      return { data: null, failed: true };
+      return { data: null, failed: true, mismatched: false };
     }
 
     const body = (await res.json()) as Record<string, OpenLibraryBookEntry>;
@@ -253,18 +297,28 @@ async function fetchFromOpenLibraryBooksApi(
     );
 
     if (entries.length === 0) {
-      return { data: null, failed: false };
+      return { data: null, failed: false, mismatched: false };
     }
 
     let merged: PartialBookData | null = null;
+    let mismatched = false;
     for (const entry of entries) {
+      const entryTitle = formatTitle(entry.title, entry.subtitle);
+      const entryAuthor = (entry.authors ?? [])
+        .map((a) => (a.name ?? '').trim())
+        .filter(Boolean)
+        .join(', ')
+        .slice(0, 200);
+      if (
+        (expectedTitle && !titlesAreCompatible(expectedTitle, entryTitle)) ||
+        (expectedAuthor && entryAuthor && !authorsAreCompatible(expectedAuthor, entryAuthor))
+      ) {
+        mismatched = true;
+        continue;
+      }
       merged = mergePartialData(merged, {
-        title: formatTitle(entry.title, entry.subtitle),
-        author: (entry.authors ?? [])
-          .map((a) => (a.name ?? '').trim())
-          .filter(Boolean)
-          .join(', ')
-          .slice(0, 200),
+        title: entryTitle,
+        author: entryAuthor,
         totalPages: parsePositiveInt(entry.number_of_pages) ?? parsePaginationPages(entry.pagination),
         coverImageUrl: upgradeHttps(
           entry.cover?.large ?? entry.cover?.medium ?? entry.cover?.small
@@ -275,19 +329,73 @@ async function fetchFromOpenLibraryBooksApi(
     return {
       data: merged,
       failed: false,
+      mismatched: Boolean(mismatched && !merged),
     };
   } catch {
-    return { data: null, failed: true };
+    return { data: null, failed: true, mismatched: false };
+  }
+}
+
+async function fetchFromOpenLibraryEditionApi(
+  isbn: string,
+  expectedTitle?: string
+): Promise<{ data: PartialBookData | null; failed: boolean; mismatched: boolean }> {
+  try {
+    const res = await fetch(`https://openlibrary.org/isbn/${isbn}.json`, {
+      headers: EXTERNAL_HEADERS,
+      signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS),
+    });
+
+    if (res.status === 404) {
+      return { data: null, failed: false, mismatched: false };
+    }
+    if (!res.ok) {
+      return { data: null, failed: true, mismatched: false };
+    }
+
+    const edition = (await res.json()) as {
+      title?: string;
+      subtitle?: string;
+      number_of_pages?: number;
+      pagination?: string;
+      covers?: number[];
+    };
+
+    const editionTitle = formatTitle(edition.title, edition.subtitle);
+    if (!editionTitle) {
+      return { data: null, failed: false, mismatched: false };
+    }
+    if (expectedTitle && !titlesAreCompatible(expectedTitle, editionTitle)) {
+      return { data: null, failed: false, mismatched: true };
+    }
+
+    const coverId = (edition.covers ?? []).find((id) => Number.isInteger(id) && id > 0);
+    return {
+      data: {
+        title: editionTitle,
+        author: '',
+        totalPages:
+          parsePositiveInt(edition.number_of_pages) ?? parsePaginationPages(edition.pagination),
+        coverImageUrl: coverId ? `https://covers.openlibrary.org/b/id/${coverId}-L.jpg` : '',
+      },
+      failed: false,
+      mismatched: false,
+    };
+  } catch {
+    return { data: null, failed: true, mismatched: false };
   }
 }
 
 async function fetchFromOpenLibrarySearchApi(
-  isbn: string
+  isbn: string,
+  altIsbn: string | null,
+  expectedTitle?: string,
+  expectedAuthor?: string
 ): Promise<{ data: PartialBookData | null; failed: boolean }> {
   try {
     const params = new URLSearchParams({
       isbn,
-      fields: 'title,subtitle,author_name,number_of_pages_median,cover_i',
+      fields: 'title,subtitle,author_name,number_of_pages_median,isbn',
       limit: '3',
     });
     const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`, {
@@ -305,25 +413,41 @@ async function fetchFromOpenLibrarySearchApi(
         subtitle?: string;
         author_name?: string[];
         number_of_pages_median?: number;
-        cover_i?: number;
+        isbn?: string[];
       }>;
     };
 
-    const docs = (body.docs ?? []).filter((doc) => Boolean(doc.title));
+    const targetIsbns = new Set([isbn, ...(altIsbn ? [altIsbn] : [])]);
+    const docs = (body.docs ?? []).filter((doc) => {
+      if (!doc.title) return false;
+      const docIsbns = (doc.isbn ?? []).map(normalizeIsbn);
+      if (!docIsbns.some((code) => targetIsbns.has(code))) {
+        return false;
+      }
+      const docTitle = formatTitle(doc.title, doc.subtitle);
+      if (expectedTitle && !titlesAreCompatible(expectedTitle, docTitle)) {
+        return false;
+      }
+      const docAuthor = (doc.author_name ?? []).filter(Boolean).join(', ').slice(0, 200);
+      if (expectedAuthor && docAuthor && !authorsAreCompatible(expectedAuthor, docAuthor)) {
+        return false;
+      }
+      return true;
+    });
+
     if (docs.length === 0) {
       return { data: null, failed: false };
     }
 
     let merged: PartialBookData | null = null;
     for (const doc of docs) {
-      const coverId = parsePositiveInt(doc.cover_i);
       merged = mergePartialData(merged, {
         title: formatTitle(doc.title, doc.subtitle),
         author: (doc.author_name ?? []).filter(Boolean).join(', ').slice(0, 200),
         totalPages: parsePositiveInt(doc.number_of_pages_median),
-        coverImageUrl: coverId ? `https://covers.openlibrary.org/b/id/${coverId}-L.jpg` : '',
+        // Do not take work-level cover_i from search.json because it can belong to a different edition/book
+        coverImageUrl: '',
       });
-      if (hasCompleteBookData(merged)) break;
     }
 
     return { data: merged, failed: false };
@@ -357,29 +481,47 @@ export async function lookupBookMetadataByIsbn(rawIsbn: string): Promise<IsbnLoo
       source: 'google_books',
     };
   }
-  console.log(google)
 
-  const olBooks = await fetchFromOpenLibraryBooksApi(isbn, altIsbn);
+  const expectedTitle = google.data?.title || undefined;
+  const expectedAuthor = google.data?.author || undefined;
+
+  const olBooks = await fetchFromOpenLibraryBooksApi(isbn, altIsbn, expectedTitle, expectedAuthor);
   let openLibraryData = olBooks.data;
   let openLibraryFailed = olBooks.failed;
-  console.log(olBooks)
+  let openLibraryMismatched = olBooks.mismatched;
 
   const afterBooks = mergePartialData(google.data, openLibraryData);
   if (!hasCompleteBookData(afterBooks)) {
-    const olSearch = await fetchFromOpenLibrarySearchApi(isbn);
-    openLibraryData = mergePartialData(openLibraryData, olSearch.data);
-    openLibraryFailed = openLibraryFailed && olSearch.failed;
+    const knownTitle = afterBooks?.title || expectedTitle;
+    const knownAuthor = afterBooks?.author || expectedAuthor;
 
-    const afterSearch = mergePartialData(google.data, openLibraryData);
-    if (afterSearch && !afterSearch.coverImageUrl) {
-      const verifiedCover = await checkOpenLibraryCoverUrl(isbn);
-      if (verifiedCover) {
-        openLibraryData = mergePartialData(openLibraryData, {
-          title: '',
-          author: '',
-          totalPages: null,
-          coverImageUrl: verifiedCover,
-        });
+    const olEdition = await fetchFromOpenLibraryEditionApi(isbn, knownTitle);
+    openLibraryData = mergePartialData(openLibraryData, olEdition.data);
+    openLibraryFailed = openLibraryFailed && olEdition.failed;
+    openLibraryMismatched = openLibraryMismatched || olEdition.mismatched;
+
+    const afterEdition = mergePartialData(google.data, openLibraryData);
+    if (!hasCompleteBookData(afterEdition)) {
+      const olSearch = await fetchFromOpenLibrarySearchApi(
+        isbn,
+        altIsbn,
+        afterEdition?.title || knownTitle,
+        afterEdition?.author || knownAuthor
+      );
+      openLibraryData = mergePartialData(openLibraryData, olSearch.data);
+      openLibraryFailed = openLibraryFailed && olSearch.failed;
+
+      const afterSearch = mergePartialData(google.data, openLibraryData);
+      if (!openLibraryMismatched && afterSearch && !afterSearch.coverImageUrl) {
+        const verifiedCover = await checkOpenLibraryCoverUrl(isbn);
+        if (verifiedCover) {
+          openLibraryData = mergePartialData(openLibraryData, {
+            title: '',
+            author: '',
+            totalPages: null,
+            coverImageUrl: verifiedCover,
+          });
+        }
       }
     }
   }

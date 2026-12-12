@@ -544,11 +544,22 @@ export function BookFormModal({
                 className="flex-1 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
               />
               {coverImageUrl && (
-                <img
-                  src={coverImageUrl}
-                  alt="Cover preview"
-                  className="h-11 w-8 shrink-0 rounded border border-[var(--paper-border)] object-cover bg-[var(--paper-muted)]"
-                />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <img
+                    src={coverImageUrl}
+                    alt="Cover preview"
+                    className="h-14 w-10 rounded border border-[var(--paper-border)] object-cover bg-[var(--paper-muted)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCoverImageUrl('')}
+                    aria-label="Clear cover image URL"
+                    title="Remove cover image"
+                    className="rounded-md border border-[var(--paper-border)] p-1 text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               )}
             </div>
           </div>
