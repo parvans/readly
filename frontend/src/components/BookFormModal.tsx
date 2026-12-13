@@ -251,8 +251,8 @@ export function BookFormModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-[var(--paper-border)] pb-3">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] shadow-xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--paper-border)] px-6 pt-5 pb-3.5">
           <h2 className="text-lg font-semibold text-[var(--ink-primary)]">
             {isEdit ? 'Edit Book' : 'Add Book to Library'}
           </h2>
@@ -265,7 +265,8 @@ export function BookFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
           {!isEdit && (
             <div className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-3">
               <div className="flex items-center justify-between gap-2">
@@ -564,7 +565,9 @@ export function BookFormModal({
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-[var(--paper-border)] pt-4">
+          </div>
+
+          <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--paper-border)] px-6 py-4">
             <button
               type="button"
               onClick={onClose}
