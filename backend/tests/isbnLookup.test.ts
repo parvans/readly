@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/config/db.js';
+import { env } from '../src/config/env.js';
 import { Book } from '../src/models/Book.js';
 import { Category } from '../src/models/Category.js';
 import { Shelf } from '../src/models/Shelf.js';
@@ -36,7 +37,12 @@ afterAll(async () => {
   }
 });
 
+const originalGeminiApiKey = env.geminiApiKey;
+const originalGeminiModel = env.geminiModel;
+
 beforeEach(async () => {
+  env.geminiApiKey = 'test-gemini-api-key';
+  env.geminiModel = 'gemini-2.5-flash';
   await Promise.all([
     User.deleteMany({}),
     Category.deleteMany({}),
@@ -46,6 +52,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  env.geminiApiKey = originalGeminiApiKey;
+  env.geminiModel = originalGeminiModel;
   vi.restoreAllMocks();
 });
 
@@ -63,6 +71,22 @@ describe('ISBN normalization & validation', () => {
     expect(isValidIsbn('not-an-isbn')).toBe(false);
   });
 });
+
+function makeGeminiResponse(payload: unknown): Response {
+  const text = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  return new Response(
+    JSON.stringify({
+      candidates: [
+        {
+          content: {
+            parts: [{ text }],
+          },
+        },
+      ],
+    }),
+    { status: 200 }
+  );
+}
 
 describe('lookupBookMetadataByIsbn', () => {
   it('returns normalized Google Books data when complete and upgrades http cover URLs', async () => {
@@ -98,7 +122,38 @@ describe('lookupBookMetadataByIsbn', () => {
     });
   });
 
-  it('merges missing pageCount and cover from Open Library when Google Books is partial', async () => {
+  it('merges partial fields across multiple Google Books items without calling Gemini when complete', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          items: [
+            { volumeInfo: { title: 'Atomic Habits', authors: ['James Clear'] } },
+            {
+              volumeInfo: {
+                title: 'Atomic Habits',
+                pageCount: 320,
+                imageLinks: { large: 'https://books.google.com/books/content?id=atomic' },
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const result = await lookupBookMetadataByIsbn('9780735211292');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({
+      isbn: '9780735211292',
+      title: 'Atomic Habits',
+      author: 'James Clear',
+      totalPages: 320,
+      coverImageUrl: 'https://books.google.com/books/content?id=atomic',
+      source: 'google_books',
+    });
+  });
+
+  it('merges missing pageCount and verified cover from Gemini LLM when Google Books is partial', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
@@ -117,149 +172,82 @@ describe('lookupBookMetadataByIsbn', () => {
         )
       )
       .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            'ISBN:9780441172719': {
+        makeGeminiResponse(
+          '```json\n' +
+            JSON.stringify({
+              found: true,
               title: 'Dune',
-              authors: [{ name: 'Frank Herbert' }],
-              number_of_pages: 412,
-              cover: { large: 'https://covers.openlibrary.org/b/id/1-L.jpg' },
-            },
-          }),
-          { status: 200 }
+              author: 'Frank Herbert',
+              totalPages: 412,
+              coverImageUrl: 'http://covers.example.com/dune.jpg',
+            }) +
+            '\n```'
         )
+      )
+      .mockResolvedValueOnce(
+        new Response(null, { status: 200, headers: { 'content-type': 'image/jpeg' } })
       );
 
     const result = await lookupBookMetadataByIsbn('9780441172719');
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+    const [geminiUrl, geminiInit] = fetchSpy.mock.calls[1]!;
+    expect(String(geminiUrl)).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+    );
+    expect((geminiInit?.headers as Record<string, string>)['x-goog-api-key']).toBe(
+      'test-gemini-api-key'
+    );
+    expect(JSON.parse(String(geminiInit?.body))).toMatchObject({
+      tools: [{ google_search: {} }],
+    });
+
+    expect(fetchSpy.mock.calls[2]?.[0]).toBe('https://covers.example.com/dune.jpg');
+    expect(fetchSpy.mock.calls[2]?.[1]).toMatchObject({ method: 'HEAD' });
+
     expect(result).toEqual({
       isbn: '9780441172719',
       title: 'Dune',
       author: 'Frank Herbert',
       totalPages: 412,
-      coverImageUrl: 'https://covers.openlibrary.org/b/id/1-L.jpg',
+      coverImageUrl: 'https://covers.example.com/dune.jpg',
       source: 'merged',
     });
   });
 
-  it('falls back to Open Library when Google Books returns no items', async () => {
-    vi.spyOn(globalThis, 'fetch')
+  it('falls back to Gemini LLM when Google Books returns no items and supports GET fallback on 405 HEAD', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify({ totalItems: 0 }), { status: 200 }))
       .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            'ISBN:9780141036144': {
-              title: '1984',
-              authors: [{ name: 'George Orwell' }],
-              number_of_pages: 328,
-              cover: { medium: 'https://covers.openlibrary.org/b/id/2-M.jpg' },
-            },
-          }),
-          { status: 200 }
-        )
+        makeGeminiResponse({
+          found: true,
+          title: '1984',
+          author: 'George Orwell',
+          totalPages: 328,
+          coverImageUrl: 'https://covers.example.com/1984.png',
+        })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 405 }))
+      .mockResolvedValueOnce(
+        new Response(null, { status: 200, headers: { 'content-type': 'image/png' } })
       );
 
     const result = await lookupBookMetadataByIsbn('9780141036144');
+    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    expect(fetchSpy.mock.calls[3]?.[1]).toMatchObject({ method: 'GET' });
     expect(result).toEqual({
       isbn: '9780141036144',
       title: '1984',
       author: 'George Orwell',
       totalPages: 328,
-      coverImageUrl: 'https://covers.openlibrary.org/b/id/2-M.jpg',
-      source: 'open_library',
+      coverImageUrl: 'https://covers.example.com/1984.png',
+      source: 'llm',
     });
   });
 
-  it('throws 404 when neither API finds a match and 502 when all APIs fail', async () => {
+  it('discards unverified, non-image, or private LLM cover URLs while keeping valid totalPages', async () => {
     vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response(JSON.stringify({ totalItems: 0 }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
-      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ docs: [] }), { status: 200 }));
-
-    await expect(lookupBookMetadataByIsbn('9780141036144')).rejects.toMatchObject({
-      statusCode: 404,
-      code: 'ISBN_NOT_FOUND',
-    });
-
-    vi.spyOn(globalThis, 'fetch')
-      .mockRejectedValueOnce(new Error('timeout'))
-      .mockResolvedValueOnce(new Response('Server Error', { status: 500 }))
-      .mockResolvedValueOnce(new Response('Server Error', { status: 502 }))
-      .mockResolvedValueOnce(new Response('Server Error', { status: 503 }));
-
-    await expect(lookupBookMetadataByIsbn('9780141036144')).rejects.toMatchObject({
-      statusCode: 502,
-      code: 'LOOKUP_FAILED',
-    });
-  });
-
-  it('merges partial fields across multiple Google Books items and falls back to Open Library Edition, Search & Covers', async () => {
-    expect(getAlternateIsbn('9780141036144')).toBe('0141036141');
-    expect(getAlternateIsbn('0141036141')).toBe('9780141036144');
-
-    const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      // 1. Google Books returns item[0] with title/author only, item[1] with pageCount
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            items: [
-              { volumeInfo: { title: 'Atomic Habits', authors: ['James Clear'] } },
-              { volumeInfo: { title: 'Atomic Habits', pageCount: 320 } },
-            ],
-          }),
-          { status: 200 }
-        )
-      )
-      // 2. Open Library /api/books returns ISBN-10 stub with no pages or cover
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            'ISBN:0735211299': {
-              title: 'Atomic Habits',
-              authors: [{ name: 'James Clear' }],
-            },
-          }),
-          { status: 200 }
-        )
-      )
-      // 3. Open Library /isbn/:isbn.json returns 404
-      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
-      // 4. Open Library /search.json returns matching isbn + number_of_pages_median
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            docs: [
-              {
-                title: 'Atomic Habits',
-                isbn: ['9780735211292'],
-                number_of_pages_median: 320,
-              },
-            ],
-          }),
-          { status: 200 }
-        )
-      )
-      // 5. Open Library Covers HEAD returns 200 OK
-      .mockResolvedValueOnce(new Response(null, { status: 200 }));
-
-    const result = await lookupBookMetadataByIsbn('9780735211292');
-    expect(fetchSpy).toHaveBeenCalledTimes(5);
-    expect(String(fetchSpy.mock.calls[1]?.[0])).toContain('ISBN%3A9780735211292%2CISBN%3A0735211299');
-    expect(result).toEqual({
-      isbn: '9780735211292',
-      title: 'Atomic Habits',
-      author: 'James Clear',
-      totalPages: 320,
-      coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9780735211292-L.jpg',
-      source: 'merged',
-    });
-  });
-
-  it('fills missing pages and edition cover from /isbn/:isbn.json and ignores work-level /search.json covers or mismatched books', async () => {
-    vi.spyOn(globalThis, 'fetch')
-      // 1. Google Books returns title & author only
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -268,82 +256,18 @@ describe('lookupBookMetadataByIsbn', () => {
           { status: 200 }
         )
       )
-      // 2. Open Library /api/books returns unrelated mismatched book title -> ignored
       .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            'ISBN:9781455586691': {
-              title: 'Completely Different Book',
-              authors: [{ name: 'Wrong Author' }],
-              number_of_pages: 999,
-              cover: { large: 'https://covers.openlibrary.org/b/id/999999-L.jpg' },
-            },
-          }),
-          { status: 200 }
-        )
+        makeGeminiResponse({
+          found: true,
+          title: 'Deep Work',
+          author: 'Cal Newport',
+          totalPages: 304,
+          coverImageUrl: 'https://store.example.com/book-page',
+        })
       )
-      // 3. Open Library /isbn/:isbn.json returns matching edition with cover id 8231990
       .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            title: 'Deep Work',
-            number_of_pages: 304,
-            covers: [8231990],
-          }),
-          { status: 200 }
-        )
+        new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } })
       );
-
-    const result = await lookupBookMetadataByIsbn('9781455586691');
-    expect(result).toEqual({
-      isbn: '9781455586691',
-      title: 'Deep Work',
-      author: 'Cal Newport',
-      totalPages: 304,
-      coverImageUrl: 'https://covers.openlibrary.org/b/id/8231990-L.jpg',
-      source: 'merged',
-    });
-  });
-
-  it('never trusts search.json work-level cover_i or unmatched ISBN records', async () => {
-    vi.spyOn(globalThis, 'fetch')
-      // 1. Google Books returns title & author only
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            items: [{ volumeInfo: { title: 'Deep Work', authors: ['Cal Newport'] } }],
-          }),
-          { status: 200 }
-        )
-      )
-      // 2. /api/books empty
-      .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
-      // 3. /isbn/:isbn.json not found
-      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
-      // 4. /search.json returns a work with cover_i and mismatched/unlisted ISBN
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            docs: [
-              {
-                title: 'Unrelated Anthology',
-                isbn: ['9780000000002'],
-                number_of_pages_median: 999,
-                cover_i: 1111111,
-              },
-              {
-                title: 'Deep Work: Rules for Focused Success',
-                isbn: ['9781455586691'],
-                number_of_pages_median: 304,
-                cover_i: 2222222,
-              },
-            ],
-          }),
-          { status: 200 }
-        )
-      )
-      // 5. Exact ISBN cover HEAD returns 404
-      .mockResolvedValueOnce(new Response(null, { status: 404 }));
 
     const result = await lookupBookMetadataByIsbn('9781455586691');
     expect(result).toEqual({
@@ -354,12 +278,139 @@ describe('lookupBookMetadataByIsbn', () => {
       coverImageUrl: '',
       source: 'merged',
     });
+
+    // Private/localhost URLs must not even be fetched
+    const localFetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [{ volumeInfo: { title: 'Deep Work', authors: ['Cal Newport'] } }],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        makeGeminiResponse({
+          found: true,
+          title: 'Deep Work',
+          author: 'Cal Newport',
+          totalPages: 304,
+          coverImageUrl: 'http://localhost:8080/secret.png',
+        })
+      );
+
+    const localResult = await lookupBookMetadataByIsbn('9781455586691');
+    expect(localFetchSpy).toHaveBeenCalledTimes(2);
+    expect(localResult.coverImageUrl).toBe('');
   });
 
-  it('keeps non-Latin Unicode tokens intact and blocks unverifiable cross-script Open Library covers', async () => {
+  it('ignores mismatched Gemini LLM book suggestions when Google Books already gave title/author', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      // 1. Google Books returns Malayalam title, author, totalPages, no cover
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [
+              {
+                volumeInfo: {
+                  title: 'Deep Work',
+                  authors: ['Cal Newport'],
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        makeGeminiResponse({
+          found: true,
+          title: 'Completely Different Book',
+          author: 'Wrong Author',
+          totalPages: 999,
+          coverImageUrl: 'https://covers.example.com/wrong.jpg',
+        })
+      );
+
+    const result = await lookupBookMetadataByIsbn('9781455586691');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({
+      isbn: '9781455586691',
+      title: 'Deep Work',
+      author: 'Cal Newport',
+      totalPages: null,
+      coverImageUrl: '',
+      source: 'google_books',
+    });
+  });
+
+  it('skips Gemini LLM gracefully when GEMINI_API_KEY is not configured', async () => {
+    env.geminiApiKey = '';
+
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            items: [{ volumeInfo: { title: 'Atomic Habits', authors: ['James Clear'] } }],
+          }),
+          { status: 200 }
+        )
+      );
+
+    const partialResult = await lookupBookMetadataByIsbn('9780735211292');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(partialResult).toEqual({
+      isbn: '9780735211292',
+      title: 'Atomic Habits',
+      author: 'James Clear',
+      totalPages: null,
+      coverImageUrl: '',
+      source: 'google_books',
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('network down'));
+    await expect(lookupBookMetadataByIsbn('9780735211292')).rejects.toMatchObject({
+      statusCode: 502,
+      code: 'LOOKUP_FAILED',
+    });
+  });
+
+  it('throws 404 when neither Google Books nor Gemini finds a match and 502 when all services fail', async () => {
+    expect(getAlternateIsbn('9780141036144')).toBe('0141036141');
+    expect(getAlternateIsbn('0141036141')).toBe('9780141036144');
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ totalItems: 0 }), { status: 200 }))
+      .mockResolvedValueOnce(
+        makeGeminiResponse({
+          found: false,
+          title: '',
+          author: '',
+          totalPages: null,
+          coverImageUrl: '',
+        })
+      );
+
+    await expect(lookupBookMetadataByIsbn('9780141036144')).rejects.toMatchObject({
+      statusCode: 404,
+      code: 'ISBN_NOT_FOUND',
+    });
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(new Response('Server Error', { status: 500 }));
+
+    await expect(lookupBookMetadataByIsbn('9780141036144')).rejects.toMatchObject({
+      statusCode: 502,
+      code: 'LOOKUP_FAILED',
+    });
+  });
+
+  it('keeps non-Latin Unicode tokens intact and skips LLM cover check when Google Books already has cover or LLM mismatches', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -376,34 +427,19 @@ describe('lookupBookMetadataByIsbn', () => {
           { status: 200 }
         )
       )
-      // 2. Open Library /api/books returns cross-script transliterated stub with no author/pages and wrong cover
       .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            'ISBN:9788126405121': {
-              title: 'Jwalikkunna Manassukal',
-              cover: { large: 'https://covers.openlibrary.org/b/id/10479618-L.jpg' },
-            },
-          }),
-          { status: 200 }
-        )
-      )
-      // 3. /isbn/:isbn.json returns same unverifiable stub
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            title: 'Jwalikkunna Manassukal',
-            covers: [10479618],
-          }),
-          { status: 200 }
-        )
-      )
-      // 4. /search.json returns empty
-      .mockResolvedValueOnce(new Response(JSON.stringify({ docs: [] }), { status: 200 }));
+        makeGeminiResponse({
+          found: true,
+          title: 'Jwalikkunna Manassukal',
+          author: 'A P J Abdul Kalam',
+          totalPages: 112,
+          coverImageUrl: 'https://covers.example.com/wrong-script.jpg',
+        })
+      );
 
     const result = await lookupBookMetadataByIsbn('9788126405121');
-    // Must not call covers.openlibrary.org HEAD when Open Library edition already mismatched
-    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    // Must not fetch cover URL when cross-script title is incompatible with Google Books
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(result).toEqual({
       isbn: '9788126405121',
       title: 'ജ്വലിക്കുന്ന മനസ്സുകള്‍‍',

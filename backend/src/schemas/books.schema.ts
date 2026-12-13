@@ -53,3 +53,11 @@ export const isbnParamSchema = z.object({
       message: 'Invalid ISBN. Please scan or enter a valid 10- or 13-digit ISBN.',
     }),
 });
+
+export const geminiBookSchema = z.object({
+  found: z.boolean().optional().default(true),
+  title: z.string().nullable().optional(),
+  author: z.string().nullable().optional(),
+  totalPages: z.union([z.number(), z.string(), z.null()]).optional(),
+  coverImageUrl: z.string().nullable().optional(),
+});

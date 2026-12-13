@@ -310,7 +310,40 @@ describe('BookFormModal ISBN Quick Add & Camera Scanner', () => {
     expect((screen.getByPlaceholderText('Martin Kleppmann') as HTMLInputElement).value).toBe(
       'Frank Herbert'
     );
-    expect(screen.getByText(/google books & open library/i)).toBeInTheDocument();
+    expect(screen.getByText(/google books & gemini ai/i)).toBeInTheDocument();
+  });
+
+  it('displays Gemini AI notice when lookup is fulfilled solely by LLM', async () => {
+    vi.spyOn(booksApi, 'lookupByIsbn').mockResolvedValue({
+      book: {
+        isbn: '9780141036144',
+        title: '1984',
+        author: 'George Orwell',
+        totalPages: null,
+        coverImageUrl: '',
+        source: 'llm',
+      },
+      existingBook: null,
+    });
+
+    render(
+      <BookFormModal
+        open={true}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        categories={categories}
+        shelves={shelves}
+        onCategoryCreated={vi.fn()}
+        onShelfCreated={vi.fn()}
+      />
+    );
+
+    const isbnInput = screen.getByPlaceholderText('9781449373320') as HTMLInputElement;
+    fireEvent.change(isbnInput, { target: { value: '9780141036144' } });
+    fireEvent.click(screen.getByRole('button', { name: /lookup/i }));
+
+    expect(await screen.findByText(/details filled from gemini ai/i)).toBeInTheDocument();
+    expect(screen.getByText(/total pages was not listed/i)).toBeInTheDocument();
   });
 
   it('handles camera permission denial cleanly without blocking manual entry', async () => {
