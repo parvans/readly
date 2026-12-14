@@ -1,5 +1,4 @@
 import { env } from '../config/env.js';
-import { geminiBookSchema } from '../schemas/books.schema.js';
 import { AppError } from './errors.js';
 
 export interface IsbnLookupResult {
@@ -8,7 +7,7 @@ export interface IsbnLookupResult {
   author: string;
   totalPages: number | null;
   coverImageUrl: string;
-  source: 'google_books' | 'llm' | 'merged';
+  source: 'google_books' | 'open_library' | 'merged';
 }
 
 interface PartialBookData {
@@ -19,8 +18,6 @@ interface PartialBookData {
 }
 
 const EXTERNAL_TIMEOUT_MS = 8000;
-const LLM_TIMEOUT_MS = 15000;
-const COVER_CHECK_TIMEOUT_MS = 4000;
 const EXTERNAL_HEADERS = {
   Accept: 'application/json',
   'User-Agent': 'Readly/1.0 (Personal Library Manager)',
@@ -98,25 +95,23 @@ function formatTitle(title?: string, subtitle?: string): string {
   return `${base}: ${sub}`.slice(0, 200);
 }
 
-/** Helper to parse a positive integer from a number or string, with reasonable bounds. */
 function parsePositiveInt(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 50000) {
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) {
     return value;
-  }
-  if (typeof value === 'string' && /^\d{1,5}$/.test(value.trim())) {
-    const parsed = Number(value.trim());
-    return Number.isInteger(parsed) && parsed > 0 && parsed <= 50000 ? parsed : null;
   }
   return null;
 }
 
+function parsePaginationPages(pagination?: string): number | null {
+  if (!pagination) return null;
+  const match = pagination.match(/(\d{1,5})\s*(?:p\.|pp\.|pages?)\b/i);
+  if (!match) return null;
+  const pages = Number(match[1]);
+  return Number.isInteger(pages) && pages > 0 ? pages : null;
+}
 
 const TITLE_STOPWORDS = new Set(['the', 'a', 'an', 'of', 'and', 'in', 'to', 'for', 'on', 'with']);
 
-/** 
- * Tokenize a title into significant words (lowercase, no punctuation, stop words removed). 
- * For example, "The Hitchhiker's Guide to the Galaxy" becomes ["hitchhiker", "guide", "galaxy"].
- * */
 function tokenizeTitle(title: string): string[] {
   const words = title
     .normalize('NFKC')
@@ -265,149 +260,147 @@ async function fetchFromGoogleBooks(
   }
 }
 
-
-function isPrivateOrLocalHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  if (
-    host === 'localhost' ||
-    host === '0.0.0.0' ||
-    host === '::1' ||
-    host === '[::1]' ||
-    host.endsWith('.local')
-  ) {
-    return true;
-  }
-  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!ipv4Match) return false;
-  const [, a, b] = ipv4Match.map(Number);
-  return (
-    a === 127 ||
-    a === 10 ||
-    (a === 192 && b === 168) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 169 && b === 254)
-  );
+interface OpenLibraryBookEntry {
+  title?: string;
+  subtitle?: string;
+  authors?: Array<{ name?: string }>;
+  number_of_pages?: number;
+  pagination?: string;
+  cover?: { large?: string; medium?: string; small?: string };
 }
 
-/** Verify an LLM-suggested cover URL resolves to an actual HTTPS image before returning it. */
-export async function verifyCoverImageUrl(rawUrl: string): Promise<string> {
-  const httpsUrl = upgradeHttps(rawUrl);
-  if (!httpsUrl) return '';
-
-  try {
-    const parsed = new URL(httpsUrl);
-    if (parsed.protocol !== 'https:' || isPrivateOrLocalHostname(parsed.hostname)) {
-      return '';
-    }
-  } catch {
-    return '';
-  }
-
-  const headers = { 'User-Agent': EXTERNAL_HEADERS['User-Agent'] };
-  const isImageResponse = (res: Response): boolean => {
-    if (!res.ok) return false;
-    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
-    return contentType.startsWith('image/');
-  };
-
-  try {
-    let res = await fetch(httpsUrl, {
-      method: 'HEAD',
-      headers,
-      signal: AbortSignal.timeout(COVER_CHECK_TIMEOUT_MS),
-    });
-
-    if (res.status === 405 || res.status === 403) {
-      res = await fetch(httpsUrl, {
-        method: 'GET',
-        headers: { ...headers, Range: 'bytes=0-0' },
-        signal: AbortSignal.timeout(COVER_CHECK_TIMEOUT_MS),
-      });
-      res.body?.cancel().catch(() => {});
-    }
-
-    return isImageResponse(res) ? httpsUrl : '';
-  } catch {
-    return '';
-  }
-}
-
-function extractJsonObject(rawText: string): string | null {
-  const stripped = rawText
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-
-  const start = stripped.indexOf('{');
-  const end = stripped.lastIndexOf('}');
-  if (start === -1 || end === -1 || end < start) {
-    return null;
-  }
-  return stripped.slice(start, end + 1);
-}
-
-function buildGeminiIsbnPrompt(
+async function fetchFromOpenLibraryBooksApi(
   isbn: string,
   altIsbn: string | null,
   expectedTitle?: string,
   expectedAuthor?: string
-): string {
-  const lines = [
-    `Look up the exact book edition for ISBN ${isbn}${altIsbn ? ` (equivalent ISBN: ${altIsbn})` : ''} using Google Search.`,
-  ];
-  if (expectedTitle || expectedAuthor) {
-    lines.push(
-      `Known partial details to match against: title="${expectedTitle ?? ''}", author="${expectedAuthor ?? ''}".`
+): Promise<{ data: PartialBookData | null; failed: boolean; mismatched: boolean }> {
+  try {
+    const bibkeys = altIsbn ? `ISBN:${isbn},ISBN:${altIsbn}` : `ISBN:${isbn}`;
+    const params = new URLSearchParams({
+      bibkeys,
+      jscmd: 'data',
+      format: 'json',
+    });
+    const res = await fetch(`https://openlibrary.org/api/books?${params.toString()}`, {
+      headers: EXTERNAL_HEADERS,
+      signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS),
+    });
+
+    if (!res.ok) {
+      return { data: null, failed: true, mismatched: false };
+    }
+
+    const body = (await res.json()) as Record<string, OpenLibraryBookEntry>;
+    const entries = [body[`ISBN:${isbn}`], altIsbn ? body[`ISBN:${altIsbn}`] : undefined].filter(
+      (entry): entry is OpenLibraryBookEntry => Boolean(entry && entry.title)
     );
+
+    if (entries.length === 0) {
+      return { data: null, failed: false, mismatched: false };
+    }
+
+    let merged: PartialBookData | null = null;
+    let mismatched = false;
+    for (const entry of entries) {
+      const entryTitle = formatTitle(entry.title, entry.subtitle);
+      const entryAuthor = (entry.authors ?? [])
+        .map((a) => (a.name ?? '').trim())
+        .filter(Boolean)
+        .join(', ')
+        .slice(0, 200);
+      if (
+        (expectedTitle && !titlesAreCompatible(expectedTitle, entryTitle)) ||
+        (expectedAuthor && entryAuthor && !authorsAreCompatible(expectedAuthor, entryAuthor))
+      ) {
+        mismatched = true;
+        continue;
+      }
+      merged = mergePartialData(merged, {
+        title: entryTitle,
+        author: entryAuthor,
+        totalPages: parsePositiveInt(entry.number_of_pages) ?? parsePaginationPages(entry.pagination),
+        coverImageUrl: upgradeHttps(
+          entry.cover?.large ?? entry.cover?.medium ?? entry.cover?.small
+        ),
+      });
+    }
+
+    return {
+      data: merged,
+      failed: false,
+      mismatched: Boolean(mismatched && !merged),
+    };
+  } catch {
+    return { data: null, failed: true, mismatched: false };
   }
-  lines.push(
-    'Return ONLY a raw JSON object (no markdown fences, no explanation) with this exact shape:',
-    '{"found": boolean, "title": string, "author": string, "totalPages": number | null, "coverImageUrl": string}',
-    'Rules:',
-    '- Set "found" to false and leave strings empty / totalPages null if no matching book exists for this ISBN.',
-    '- Do NOT guess or invent totalPages or coverImageUrl; use null for unknown totalPages and "" for unknown coverImageUrl.',
-    '- "coverImageUrl" must be a direct HTTPS image file URL (not an HTML store or product page).'
-  );
-  return lines.join('\n');
 }
 
-async function fetchFromGeminiLlm(
+async function fetchFromOpenLibraryEditionApi(
+  isbn: string,
+  expectedTitle?: string
+): Promise<{ data: PartialBookData | null; failed: boolean; mismatched: boolean }> {
+  try {
+    const res = await fetch(`https://openlibrary.org/isbn/${isbn}.json`, {
+      headers: EXTERNAL_HEADERS,
+      signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS),
+    });
+
+    if (res.status === 404) {
+      return { data: null, failed: false, mismatched: false };
+    }
+    if (!res.ok) {
+      return { data: null, failed: true, mismatched: false };
+    }
+
+    const edition = (await res.json()) as {
+      title?: string;
+      subtitle?: string;
+      number_of_pages?: number;
+      pagination?: string;
+      covers?: number[];
+    };
+
+    const editionTitle = formatTitle(edition.title, edition.subtitle);
+    if (!editionTitle) {
+      return { data: null, failed: false, mismatched: false };
+    }
+    if (expectedTitle && !titlesAreCompatible(expectedTitle, editionTitle)) {
+      return { data: null, failed: false, mismatched: true };
+    }
+
+    const coverId = (edition.covers ?? []).find((id) => Number.isInteger(id) && id > 0);
+    return {
+      data: {
+        title: editionTitle,
+        author: '',
+        totalPages:
+          parsePositiveInt(edition.number_of_pages) ?? parsePaginationPages(edition.pagination),
+        coverImageUrl: coverId ? `https://covers.openlibrary.org/b/id/${coverId}-L.jpg` : '',
+      },
+      failed: false,
+      mismatched: false,
+    };
+  } catch {
+    return { data: null, failed: true, mismatched: false };
+  }
+}
+
+async function fetchFromOpenLibrarySearchApi(
   isbn: string,
   altIsbn: string | null,
-  expectedTitle: string | undefined,
-  expectedAuthor: string | undefined,
-  options: { needCover: boolean }
+  expectedTitle?: string,
+  expectedAuthor?: string
 ): Promise<{ data: PartialBookData | null; failed: boolean }> {
-  if (!env.geminiApiKey) {
-    return { data: null, failed: false };
-  }
-
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      env.geminiModel
-    )}:generateContent`;
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'x-goog-api-key': env.geminiApiKey,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: buildGeminiIsbnPrompt(isbn, altIsbn, expectedTitle, expectedAuthor) }],
-          },
-        ],
-        tools: [{ google_search: {} }],
-        generationConfig: {
-          temperature: 0.1,
-        },
-      }),
-      signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+    const params = new URLSearchParams({
+      isbn,
+      fields: 'title,subtitle,author_name,number_of_pages_median,isbn',
+      limit: '3',
+    });
+    const res = await fetch(`https://openlibrary.org/search.json?${params.toString()}`, {
+      headers: EXTERNAL_HEADERS,
+      signal: AbortSignal.timeout(EXTERNAL_TIMEOUT_MS),
     });
 
     if (!res.ok) {
@@ -415,62 +408,64 @@ async function fetchFromGeminiLlm(
     }
 
     const body = (await res.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
+      docs?: Array<{
+        title?: string;
+        subtitle?: string;
+        author_name?: string[];
+        number_of_pages_median?: number;
+        isbn?: string[];
       }>;
     };
 
-    const rawText = (body.candidates?.[0]?.content?.parts ?? [])
-      .map((part) => part.text ?? '')
-      .join('\n')
-      .trim();
+    const targetIsbns = new Set([isbn, ...(altIsbn ? [altIsbn] : [])]);
+    const docs = (body.docs ?? []).filter((doc) => {
+      if (!doc.title) return false;
+      const docIsbns = (doc.isbn ?? []).map(normalizeIsbn);
+      if (!docIsbns.some((code) => targetIsbns.has(code))) {
+        return false;
+      }
+      const docTitle = formatTitle(doc.title, doc.subtitle);
+      if (expectedTitle && !titlesAreCompatible(expectedTitle, docTitle)) {
+        return false;
+      }
+      const docAuthor = (doc.author_name ?? []).filter(Boolean).join(', ').slice(0, 200);
+      if (expectedAuthor && docAuthor && !authorsAreCompatible(expectedAuthor, docAuthor)) {
+        return false;
+      }
+      return true;
+    });
 
-    const jsonText = extractJsonObject(rawText);
-    if (!jsonText) {
-      return { data: null, failed: true };
-    }
-
-    const parsedJson = geminiBookSchema.safeParse(JSON.parse(jsonText));
-    if (!parsedJson.success) {
-      return { data: null, failed: true };
-    }
-
-    const book = parsedJson.data;
-    if (!book.found) {
+    if (docs.length === 0) {
       return { data: null, failed: false };
     }
 
-    const title = (book.title ?? '').trim().slice(0, 200);
-    const author = (book.author ?? '').trim().slice(0, 200);
-    const totalPages = parsePositiveInt(book.totalPages);
-    const rawCover = (book.coverImageUrl ?? '').trim();
-
-    if (!title && !author && !totalPages && !rawCover) {
-      return { data: null, failed: false };
+    let merged: PartialBookData | null = null;
+    for (const doc of docs) {
+      merged = mergePartialData(merged, {
+        title: formatTitle(doc.title, doc.subtitle),
+        author: (doc.author_name ?? []).filter(Boolean).join(', ').slice(0, 200),
+        totalPages: parsePositiveInt(doc.number_of_pages_median),
+        // Do not take work-level cover_i from search.json because it can belong to a different edition/book
+        coverImageUrl: '',
+      });
     }
 
-    if (
-      (expectedTitle && title && !titlesAreCompatible(expectedTitle, title)) ||
-      (expectedAuthor && author && !authorsAreCompatible(expectedAuthor, author))
-    ) {
-      return { data: null, failed: false };
-    }
-
-    const coverImageUrl = options.needCover && rawCover ? await verifyCoverImageUrl(rawCover) : '';
-
-    return {
-      data: {
-        title,
-        author,
-        totalPages,
-        coverImageUrl,
-      },
-      failed: false,
-    };
+    return { data: merged, failed: false };
   } catch {
     return { data: null, failed: true };
+  }
+}
+
+async function checkOpenLibraryCoverUrl(isbn: string): Promise<string> {
+  try {
+    const res = await fetch(`https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`, {
+      method: 'HEAD',
+      headers: { 'User-Agent': EXTERNAL_HEADERS['User-Agent'] },
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok ? `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg` : '';
+  } catch {
+    return '';
   }
 }
 
@@ -490,12 +485,49 @@ export async function lookupBookMetadataByIsbn(rawIsbn: string): Promise<IsbnLoo
   const expectedTitle = google.data?.title || undefined;
   const expectedAuthor = google.data?.author || undefined;
 
-  const llm = await fetchFromGeminiLlm(isbn, altIsbn, expectedTitle, expectedAuthor, {
-    needCover: !google.data?.coverImageUrl,
-  });
+  const olBooks = await fetchFromOpenLibraryBooksApi(isbn, altIsbn, expectedTitle, expectedAuthor);
+  let openLibraryData = olBooks.data;
+  let openLibraryFailed = olBooks.failed;
+  let openLibraryMismatched = olBooks.mismatched;
 
-  if (!google.data && !llm.data) {
-    if (google.failed && (!env.geminiApiKey || llm.failed)) {
+  const afterBooks = mergePartialData(google.data, openLibraryData);
+  if (!hasCompleteBookData(afterBooks)) {
+    const knownTitle = afterBooks?.title || expectedTitle;
+    const knownAuthor = afterBooks?.author || expectedAuthor;
+
+    const olEdition = await fetchFromOpenLibraryEditionApi(isbn, knownTitle);
+    openLibraryData = mergePartialData(openLibraryData, olEdition.data);
+    openLibraryFailed = openLibraryFailed && olEdition.failed;
+    openLibraryMismatched = openLibraryMismatched || olEdition.mismatched;
+
+    const afterEdition = mergePartialData(google.data, openLibraryData);
+    if (!hasCompleteBookData(afterEdition)) {
+      const olSearch = await fetchFromOpenLibrarySearchApi(
+        isbn,
+        altIsbn,
+        afterEdition?.title || knownTitle,
+        afterEdition?.author || knownAuthor
+      );
+      openLibraryData = mergePartialData(openLibraryData, olSearch.data);
+      openLibraryFailed = openLibraryFailed && olSearch.failed;
+
+      const afterSearch = mergePartialData(google.data, openLibraryData);
+      if (!openLibraryMismatched && afterSearch && !afterSearch.coverImageUrl) {
+        const verifiedCover = await checkOpenLibraryCoverUrl(isbn);
+        if (verifiedCover) {
+          openLibraryData = mergePartialData(openLibraryData, {
+            title: '',
+            author: '',
+            totalPages: null,
+            coverImageUrl: verifiedCover,
+          });
+        }
+      }
+    }
+  }
+
+  if (!google.data && !openLibraryData) {
+    if (google.failed && openLibraryFailed) {
       throw new AppError(
         502,
         'LOOKUP_FAILED',
@@ -509,7 +541,7 @@ export async function lookupBookMetadataByIsbn(rawIsbn: string): Promise<IsbnLoo
     );
   }
 
-  if (google.data && !llm.data) {
+  if (google.data && !openLibraryData) {
     return {
       isbn,
       ...google.data,
@@ -517,28 +549,28 @@ export async function lookupBookMetadataByIsbn(rawIsbn: string): Promise<IsbnLoo
     };
   }
 
-  if (!google.data && llm.data) {
+  if (!google.data && openLibraryData) {
     return {
       isbn,
-      ...llm.data,
-      source: 'llm',
+      ...openLibraryData,
+      source: 'open_library',
     };
   }
 
   const g = google.data!;
-  const l = llm.data!;
-  const usedLlm =
-    (!g.title && Boolean(l.title)) ||
-    (!g.author && Boolean(l.author)) ||
-    (!g.totalPages && Boolean(l.totalPages)) ||
-    (!g.coverImageUrl && Boolean(l.coverImageUrl));
+  const o = openLibraryData!;
+  const usedOpenLibrary =
+    (!g.title && Boolean(o.title)) ||
+    (!g.author && Boolean(o.author)) ||
+    (!g.totalPages && Boolean(o.totalPages)) ||
+    (!g.coverImageUrl && Boolean(o.coverImageUrl));
 
   return {
     isbn,
-    title: g.title || l.title,
-    author: g.author || l.author,
-    totalPages: g.totalPages ?? l.totalPages,
-    coverImageUrl: g.coverImageUrl || l.coverImageUrl,
-    source: usedLlm ? 'merged' : 'google_books',
+    title: g.title || o.title,
+    author: g.author || o.author,
+    totalPages: g.totalPages ?? o.totalPages,
+    coverImageUrl: g.coverImageUrl || o.coverImageUrl,
+    source: usedOpenLibrary ? 'merged' : 'google_books',
   };
 }

@@ -19,10 +19,10 @@ interface BookFormModalProps {
   startInScanMode?: boolean;
 }
 
-const SOURCE_LABELS: Record<'google_books' | 'llm' | 'merged', string> = {
+const SOURCE_LABELS: Record<'google_books' | 'open_library' | 'merged', string> = {
   google_books: 'Google Books',
-  llm: 'Gemini AI',
-  merged: 'Google Books & Gemini AI',
+  open_library: 'Open Library',
+  merged: 'Google Books & Open Library',
 };
 
 export function BookFormModal({

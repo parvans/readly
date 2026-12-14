@@ -69,7 +69,7 @@ export interface IsbnLookupResponse {
     author: string;
     totalPages: number | null;
     coverImageUrl: string;
-    source: 'google_books' | 'llm' | 'merged';
+    source: 'google_books' | 'open_library' | 'merged';
   };
   existingBook: {
     id: string;
