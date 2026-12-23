@@ -60,23 +60,26 @@ export function ReadingProgressCard({
 
   const containerClass =
     variant === 'drawer'
-      ? 'rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-4'
+      ? 'rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-4'
       : 'rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5';
 
   return (
-    <section className={containerClass}>
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-[var(--ink-primary)]">
+    <section
+      style={variant === 'detail' ? { boxShadow: 'var(--shadow-card)' } : undefined}
+      className={containerClass}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-display text-lg font-medium text-[var(--ink-primary)]">
           {variant === 'drawer' ? 'Edit Progress' : 'Reading Progress'}
         </h3>
-        <span className="text-xs font-medium text-[var(--ink-secondary)]">
+        <span className="text-xs font-medium tabular-nums text-[var(--ink-secondary)]">
           {book.percentComplete}% · {statusLabel}
         </span>
       </div>
 
       <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[var(--paper-muted)]">
         <div
-          className={`h-full rounded-full transition-all ${
+          className={`h-full rounded-full transition-all duration-300 ${
             isCompleted ? 'bg-[var(--forest)]' : 'bg-[var(--accent)]'
           }`}
           style={{ width: `${book.percentComplete}%` }}
@@ -84,7 +87,7 @@ export function ReadingProgressCard({
       </div>
 
       {localError && (
-        <p className="mt-2 text-xs text-red-600 dark:text-red-400">{localError}</p>
+        <p className="mt-2 text-xs font-medium text-[var(--danger)]">{localError}</p>
       )}
 
       {isLentOut ? (
@@ -142,7 +145,7 @@ export function ReadingProgressCard({
               type="button"
               disabled={saving || isUnchanged}
               onClick={() => void submitPage(Number(pageInput))}
-              className="ml-auto rounded-lg bg-[var(--ink-primary)] px-3.5 py-1.5 text-xs font-medium text-[var(--paper-bg)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="ml-auto rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[#FCFBF7] transition hover:opacity-92 disabled:cursor-not-allowed disabled:opacity-45 dark:text-[#121519]"
             >
               {saving ? 'Saving...' : variant === 'drawer' ? 'Update' : 'Save Page'}
             </button>

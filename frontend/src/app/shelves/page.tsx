@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { BookOpen, Pencil, Plus, Trash2, Check, X } from 'lucide-react';
+import { BookOpen, Check, Layers, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { AppHeader } from '@/components/AppHeader';
 import { AuthGuard } from '@/components/AuthGuard';
+import { BookCover } from '@/components/BookCover';
 import { ApiError, categoriesApi, shelvesApi } from '@/lib/api';
 import type { Book, Category, Shelf } from '@/types';
 
@@ -149,18 +150,17 @@ export default function ShelvesAndCategoriesPage() {
 
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-[var(--paper-bg)]">
+      <div className="paper-grain min-h-screen bg-[var(--paper-bg)]">
         <AppHeader />
 
-        <main className="mx-auto max-w-6xl space-y-6 px-4 py-7 sm:px-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <main className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-6">
+          <div className="flex flex-col gap-5 border-b border-[var(--paper-border)] pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1 className="text-2xl font-semibold text-[var(--ink-primary)]">
-                Shelves & Categories
+              <h1 className="font-display text-3xl font-medium tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[2.15rem]">
+                Shelves & categories
               </h1>
-              <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-                Organize physical storage spots and custom book topics. Deletion is blocked while
-                books are assigned.
+              <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+                Map the physical places your books live and the topics that connect them.
               </p>
             </div>
 
@@ -173,8 +173,8 @@ export default function ShelvesAndCategoriesPage() {
                 }}
                 className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
                   activeTab === 'shelves'
-                    ? 'bg-[var(--paper-muted)] text-[var(--ink-primary)]'
-                    : 'text-[var(--ink-secondary)]'
+                    ? 'bg-[var(--accent)] text-[#FCFBF7] shadow-xs dark:text-[#121519]'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
                 Physical Shelves ({shelves.length})
@@ -187,8 +187,8 @@ export default function ShelvesAndCategoriesPage() {
                 }}
                 className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${
                   activeTab === 'categories'
-                    ? 'bg-[var(--paper-muted)] text-[var(--ink-primary)]'
-                    : 'text-[var(--ink-secondary)]'
+                    ? 'bg-[var(--accent)] text-[#FCFBF7] shadow-xs dark:text-[#121519]'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                 }`}
               >
                 Categories ({categories.length})
@@ -197,12 +197,15 @@ export default function ShelvesAndCategoriesPage() {
           </div>
 
           {error && (
-            <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+            <div
+              role="alert"
+              className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-3 text-sm font-medium text-[var(--danger)]"
+            >
               {error}
             </div>
           )}
           {notice && (
-            <div className="rounded-xl border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-4 py-3 text-sm text-[var(--forest)]">
+            <div className="rounded-xl border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-4 py-3 text-sm font-medium text-[var(--forest)]">
               {notice}
             </div>
           )}
@@ -213,19 +216,20 @@ export default function ShelvesAndCategoriesPage() {
               <div className="space-y-5 lg:col-span-7">
                 <form
                   onSubmit={handleCreateShelf}
+                  style={{ boxShadow: 'var(--shadow-card)' }}
                   className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5"
                 >
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-                      Add Physical Shelf
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-display text-lg font-medium text-[var(--ink-primary)]">
+                      Add physical shelf
                     </h2>
-                    <div className="flex gap-1 text-xs">
+                    <div className="flex gap-1 rounded-lg bg-[var(--paper-muted)] p-0.5 text-xs">
                       <button
                         type="button"
                         onClick={() => setShelfMode('hierarchy')}
-                        className={`rounded-md px-2.5 py-1 ${
+                        className={`rounded-md px-2.5 py-1 transition ${
                           shelfMode === 'hierarchy'
-                            ? 'bg-[var(--paper-muted)] font-medium text-[var(--ink-primary)]'
+                            ? 'bg-[var(--paper-surface)] font-medium text-[var(--ink-primary)] shadow-xs'
                             : 'text-[var(--ink-muted)]'
                         }`}
                       >
@@ -234,9 +238,9 @@ export default function ShelvesAndCategoriesPage() {
                       <button
                         type="button"
                         onClick={() => setShelfMode('label')}
-                        className={`rounded-md px-2.5 py-1 ${
+                        className={`rounded-md px-2.5 py-1 transition ${
                           shelfMode === 'label'
-                            ? 'bg-[var(--paper-muted)] font-medium text-[var(--ink-primary)]'
+                            ? 'bg-[var(--paper-surface)] font-medium text-[var(--ink-primary)] shadow-xs'
                             : 'text-[var(--ink-muted)]'
                         }`}
                       >
@@ -246,55 +250,55 @@ export default function ShelvesAndCategoriesPage() {
                   </div>
 
                   {shelfMode === 'hierarchy' ? (
-                    <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                       <input
                         type="text"
                         value={room}
                         onChange={(e) => setRoom(e.target.value)}
                         placeholder="Room (e.g., Study)"
-                        className="rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                        className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent)]"
                       />
                       <input
                         type="text"
                         value={bookcase}
                         onChange={(e) => setBookcase(e.target.value)}
                         placeholder="Bookcase (e.g., Oak)"
-                        className="rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                        className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent)]"
                       />
                       <input
                         type="text"
                         value={shelfName}
                         onChange={(e) => setShelfName(e.target.value)}
                         placeholder="Shelf (e.g., Top)"
-                        className="rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                        className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent)]"
                       />
                     </div>
                   ) : (
-                    <div className="mt-3">
+                    <div className="mt-3.5">
                       <input
                         type="text"
                         required
                         value={shelfLabel}
                         onChange={(e) => setShelfLabel(e.target.value)}
                         placeholder='e.g., "Bedroom Desk - Top"'
-                        className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                        className="w-full rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-xs text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent)]"
                       />
                     </div>
                   )}
 
                   <button
                     type="submit"
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+                    className="mt-3.5 inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[#FCFBF7] transition hover:opacity-92 dark:text-[#121519]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Shelf
                   </button>
                 </form>
 
-                <div className="space-y-2">
+                <div className="space-y-3">
                   {shelves.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-[var(--paper-border)] bg-[var(--paper-surface)] p-8 text-center text-xs text-[var(--ink-muted)]">
-                      No physical shelves yet. Create one above.
+                    <div className="rounded-2xl border border-dashed border-[var(--paper-border-strong)] bg-[var(--paper-surface)]/80 p-10 text-center text-sm text-[var(--ink-muted)]">
+                      No physical shelves yet. Add your first room or desk spot above.
                     </div>
                   ) : (
                     shelves.map((shelf) => {
@@ -302,77 +306,95 @@ export default function ShelvesAndCategoriesPage() {
                       return (
                         <div
                           key={shelf.id}
-                          className={`flex items-center justify-between gap-3 rounded-xl border bg-[var(--paper-surface)] px-4 py-3 transition ${
+                          style={{ boxShadow: 'var(--shadow-card)' }}
+                          className={`overflow-hidden rounded-2xl border bg-[var(--paper-surface)] transition ${
                             isSelected
-                              ? 'border-[var(--accent)]'
-                              : 'border-[var(--paper-border)]'
+                              ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25'
+                              : 'border-[var(--paper-border)] hover:border-[var(--paper-border-strong)]'
                           }`}
                         >
-                          {editingShelfId === shelf.id ? (
-                            <div className="flex flex-1 items-center gap-2">
-                              <input
-                                type="text"
-                                value={editingShelfLabel}
-                                onChange={(e) => setEditingShelfLabel(e.target.value)}
-                                className="flex-1 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-2.5 py-1 text-sm text-[var(--ink-primary)] outline-none"
-                              />
+                          <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+                            {editingShelfId === shelf.id ? (
+                              <div className="flex flex-1 items-center gap-2">
+                                <input
+                                  type="text"
+                                  value={editingShelfLabel}
+                                  onChange={(e) => setEditingShelfLabel(e.target.value)}
+                                  aria-label="Rename shelf"
+                                  className="flex-1 rounded-lg border border-[var(--paper-border-strong)] bg-[var(--paper-bg)] px-2.5 py-1.5 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label="Save shelf name"
+                                  onClick={() => handleRenameShelf(shelf.id)}
+                                  className="rounded-md p-1.5 text-[var(--forest)] hover:bg-[var(--forest-soft)]"
+                                >
+                                  <Check className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Cancel rename"
+                                  onClick={() => setEditingShelfId(null)}
+                                  className="rounded-md p-1.5 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
+                                >
+                                  <X className="h-4 w-4" />
+                                </button>
+                              </div>
+                            ) : (
                               <button
                                 type="button"
-                                onClick={() => handleRenameShelf(shelf.id)}
-                                className="rounded-md p-1 text-[var(--forest)] hover:bg-[var(--forest-soft)]"
+                                onClick={() => void loadShelfBooks(shelf)}
+                                className="flex flex-1 items-center justify-between gap-3 text-left"
                               >
-                                <Check className="h-4 w-4" />
+                                <span className="flex items-center gap-2.5">
+                                  <Layers className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                                  <span className="font-display text-base font-medium text-[var(--ink-primary)]">
+                                    {shelf.label}
+                                  </span>
+                                </span>
+                                <span className="rounded-md bg-[var(--paper-muted)] px-2.5 py-0.5 text-xs font-medium tabular-nums text-[var(--ink-secondary)]">
+                                  {shelf.bookCount} {shelf.bookCount === 1 ? 'book' : 'books'}
+                                </span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingShelfId(null)}
-                                className="rounded-md p-1 text-[var(--ink-muted)]"
-                              >
-                                <X className="h-4 w-4" />
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void loadShelfBooks(shelf)}
-                              className="flex flex-1 items-center justify-between text-left"
-                            >
-                              <span className="text-sm font-medium text-[var(--ink-primary)]">
-                                {shelf.label}
-                              </span>
-                              <span className="rounded-md bg-[var(--paper-muted)] px-2 py-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
-                                {shelf.bookCount} {shelf.bookCount === 1 ? 'book' : 'books'}
-                              </span>
-                            </button>
-                          )}
+                            )}
 
-                          {editingShelfId !== shelf.id && (
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingShelfId(shelf.id);
-                                  setEditingShelfLabel(shelf.label);
-                                }}
-                                title="Rename shelf"
-                                className="rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteShelf(shelf)}
-                                title={
-                                  shelf.bookCount > 0
-                                    ? 'Remove books from shelf before deleting'
-                                    : 'Delete shelf'
-                                }
-                                className="rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-red-500/10 hover:text-red-600"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                          )}
+                            {editingShelfId !== shelf.id && (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingShelfId(shelf.id);
+                                    setEditingShelfLabel(shelf.label);
+                                  }}
+                                  aria-label={`Rename ${shelf.label}`}
+                                  title="Rename shelf"
+                                  className="rounded-md p-1.5 text-[var(--ink-secondary)] transition hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)]"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteShelf(shelf)}
+                                  aria-label={`Delete ${shelf.label}`}
+                                  title={
+                                    shelf.bookCount > 0
+                                      ? 'Remove books from shelf before deleting'
+                                      : 'Delete shelf'
+                                  }
+                                  className="rounded-md p-1.5 text-[var(--ink-secondary)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {/* Physical linen shelf ledge cue */}
+                          <div
+                            aria-hidden="true"
+                            className={`h-1.5 w-full ${
+                              isSelected ? 'bg-[var(--accent)]/25' : 'shelf-ledge opacity-70'
+                            }`}
+                          />
                         </div>
                       );
                     })
@@ -380,40 +402,51 @@ export default function ShelvesAndCategoriesPage() {
                 </div>
               </div>
 
-              {/* Selected Shelf Contents */}
+              {/* Selected Shelf Contents with real mini book covers */}
               <div className="lg:col-span-5">
-                <div className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
-                  <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-                    {selectedShelf ? `Books on "${selectedShelf.label}"` : 'Shelf Contents'}
+                <div
+                  style={{ boxShadow: 'var(--shadow-card)' }}
+                  className="sticky top-24 rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5"
+                >
+                  <h2 className="font-display text-lg font-medium text-[var(--ink-primary)]">
+                    {selectedShelf ? `On “${selectedShelf.label}”` : 'Shelf contents'}
                   </h2>
 
                   {!selectedShelf ? (
-                    <p className="mt-3 text-xs text-[var(--ink-muted)]">
-                      Click any physical shelf on the left to inspect all books stored there.
+                    <p className="mt-3 text-xs leading-relaxed text-[var(--ink-muted)]">
+                      Select any physical shelf on the left to inspect every book currently
+                      resting there.
                     </p>
                   ) : shelfBooks.length === 0 ? (
-                    <p className="mt-3 text-xs text-[var(--ink-muted)]">
-                      No books are currently sitting on this shelf. Books marked as Currently Reading
-                      stay off the shelf until completed or reset.
+                    <p className="mt-3 text-xs leading-relaxed text-[var(--ink-muted)]">
+                      No books are currently sitting on this shelf. Books marked as Currently
+                      Reading stay off the shelf until completed or reset.
                     </p>
                   ) : (
-                    <ul className="mt-3 divide-y divide-[var(--paper-border)]">
+                    <ul className="mt-4 divide-y divide-[var(--paper-border)]/75">
                       {shelfBooks.map((book) => (
-                        <li key={book.id} className="py-2.5">
+                        <li key={book.id} className="py-3 first:pt-0 last:pb-0">
                           <Link
                             href={`/books/${book.id}`}
-                            className="flex items-center justify-between gap-3 hover:text-[var(--accent)]"
+                            className="group flex items-center gap-3.5 rounded-lg"
                           >
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-medium text-[var(--ink-primary)]">
+                            <BookCover
+                              title={book.title}
+                              author={book.author}
+                              coverImageUrl={book.coverImageUrl}
+                              size="xs"
+                              className="h-14 w-10"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="font-display truncate text-base font-medium text-[var(--ink-primary)] transition-colors group-hover:text-[var(--accent)]">
                                 {book.title}
                               </p>
                               <p className="truncate text-xs text-[var(--ink-secondary)]">
-                                {book.author} · {book.categoryName}
+                                {book.author} — {book.categoryName}
                               </p>
                             </div>
-                            <span className="shrink-0 text-xs text-[var(--ink-muted)]">
-                              <BookOpen className="inline h-3.5 w-3.5" /> {book.percentComplete}%
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--paper-muted)] px-2 py-0.5 text-xs font-medium tabular-nums text-[var(--ink-secondary)]">
+                              <BookOpen className="h-3 w-3" /> {book.percentComplete}%
                             </span>
                           </Link>
                         </li>
@@ -427,7 +460,8 @@ export default function ShelvesAndCategoriesPage() {
             <div className="max-w-2xl space-y-5">
               <form
                 onSubmit={handleCreateCategory}
-                className="flex gap-2 rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-4"
+                style={{ boxShadow: 'var(--shadow-card)' }}
+                className="flex gap-2.5 rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-4"
               >
                 <input
                   type="text"
@@ -435,27 +469,28 @@ export default function ShelvesAndCategoriesPage() {
                   value={categoryName}
                   onChange={(e) => setCategoryName(e.target.value)}
                   placeholder="New category (e.g., System Design, Fiction, Biography)"
-                  className="flex-1 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
+                  className="flex-1 rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3.5 py-2 text-sm text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent)]"
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-medium text-white hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[#FCFBF7] transition hover:opacity-92 dark:text-[#121519]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add
                 </button>
               </form>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {categories.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-[var(--paper-border)] bg-[var(--paper-surface)] p-8 text-center text-xs text-[var(--ink-muted)]">
+                  <div className="rounded-2xl border border-dashed border-[var(--paper-border-strong)] bg-[var(--paper-surface)]/80 p-10 text-center text-sm text-[var(--ink-muted)]">
                     No categories yet. Create your first genre or topic above.
                   </div>
                 ) : (
                   categories.map((cat) => (
                     <div
                       key={cat.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--paper-border)] bg-[var(--paper-surface)] px-4 py-3"
+                      style={{ boxShadow: 'var(--shadow-card)' }}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[var(--paper-border)] bg-[var(--paper-surface)] px-4 py-3.5"
                     >
                       {editingCatId === cat.id ? (
                         <div className="flex flex-1 items-center gap-2">
@@ -463,19 +498,22 @@ export default function ShelvesAndCategoriesPage() {
                             type="text"
                             value={editingCatName}
                             onChange={(e) => setEditingCatName(e.target.value)}
-                            className="flex-1 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-2.5 py-1 text-sm text-[var(--ink-primary)] outline-none"
+                            aria-label="Rename category"
+                            className="flex-1 rounded-lg border border-[var(--paper-border-strong)] bg-[var(--paper-bg)] px-2.5 py-1.5 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
                           />
                           <button
                             type="button"
+                            aria-label="Save category name"
                             onClick={() => handleRenameCategory(cat.id)}
-                            className="rounded-md p-1 text-[var(--forest)] hover:bg-[var(--forest-soft)]"
+                            className="rounded-md p-1.5 text-[var(--forest)] hover:bg-[var(--forest-soft)]"
                           >
                             <Check className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
+                            aria-label="Cancel rename"
                             onClick={() => setEditingCatId(null)}
-                            className="rounded-md p-1 text-[var(--ink-muted)]"
+                            className="rounded-md p-1.5 text-[var(--ink-muted)] hover:bg-[var(--paper-muted)]"
                           >
                             <X className="h-4 w-4" />
                           </button>
@@ -483,10 +521,10 @@ export default function ShelvesAndCategoriesPage() {
                       ) : (
                         <>
                           <div className="flex items-center gap-3">
-                            <span className="text-sm font-medium text-[var(--ink-primary)]">
+                            <span className="font-display text-base font-medium text-[var(--ink-primary)]">
                               {cat.name}
                             </span>
-                            <span className="rounded-md bg-[var(--paper-muted)] px-2 py-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
+                            <span className="rounded-md bg-[var(--paper-muted)] px-2 py-0.5 text-xs font-medium tabular-nums text-[var(--ink-secondary)]">
                               {cat.bookCount} {cat.bookCount === 1 ? 'book' : 'books'}
                             </span>
                           </div>
@@ -498,20 +536,22 @@ export default function ShelvesAndCategoriesPage() {
                                 setEditingCatId(cat.id);
                                 setEditingCatName(cat.name);
                               }}
+                              aria-label={`Rename ${cat.name}`}
                               title="Rename category"
-                              className="rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+                              className="rounded-md p-1.5 text-[var(--ink-secondary)] transition hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)]"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteCategory(cat)}
+                              aria-label={`Delete ${cat.name}`}
                               title={
                                 cat.bookCount > 0
                                   ? 'Safe delete: reassign books before deleting'
                                   : 'Delete category'
                               }
-                              className="rounded-md p-1.5 text-[var(--ink-secondary)] hover:bg-red-500/10 hover:text-red-600"
+                              className="rounded-md p-1.5 text-[var(--ink-secondary)] transition hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>

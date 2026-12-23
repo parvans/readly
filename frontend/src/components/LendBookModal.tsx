@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { ApiError, loansApi } from '@/lib/api';
 import type { Loan } from '@/types';
@@ -27,6 +27,15 @@ export function LendBookModal({
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -55,17 +64,31 @@ export function LendBookModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-[var(--paper-border)] pb-3">
-          <div>
-            <h2 className="text-lg font-semibold text-[var(--ink-primary)]">Lend Book</h2>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="lend-book-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/50 p-4 backdrop-blur-[2px]"
+    >
+      <div
+        style={{ boxShadow: 'var(--shadow-overlay)' }}
+        className="animate-modal-in w-full max-w-md rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-6"
+      >
+        <div className="flex items-center justify-between border-b border-[var(--paper-border)] pb-3.5">
+          <div className="min-w-0 pr-3">
+            <h2 id="lend-book-title" className="font-display text-xl font-medium text-[var(--ink-primary)]">
+              Lend Book
+            </h2>
             <p className="truncate text-xs text-[var(--ink-secondary)]">{bookTitle}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+            aria-label="Close lend dialog"
+            className="rounded-lg p-1.5 text-[var(--ink-secondary)] transition hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -73,7 +96,10 @@ export function LendBookModal({
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {error && (
-            <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+            <div
+              role="alert"
+              className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]"
+            >
               {error}
             </div>
           )}
@@ -143,7 +169,7 @@ export function LendBookModal({
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+              className="rounded-xl bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-[#FCFBF7] transition hover:opacity-92 disabled:opacity-50 dark:text-[#121519]"
             >
               {submitting ? 'Lending...' : 'Confirm Lend'}
             </button>

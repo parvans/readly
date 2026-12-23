@@ -60,6 +60,15 @@ export default function BookDetailPage() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (!confirmDelete) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmDelete(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmDelete]);
+
   const handleUpdateProgress = async (nextPage: number) => {
     if (!book) return;
     setError('');
@@ -111,25 +120,28 @@ export default function BookDetailPage() {
 
   return (
     <AuthGuard>
-      <div className="min-h-screen bg-[var(--paper-bg)]">
+      <div className="paper-grain min-h-screen bg-[var(--paper-bg)]">
         <AppHeader />
 
-        <main className="mx-auto max-w-4xl space-y-6 px-4 py-7 sm:px-6">
+        <main className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+            className="inline-flex items-center gap-1.5 rounded-md text-xs font-medium text-[var(--ink-secondary)] transition hover:text-[var(--accent)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to Library
           </Link>
 
           {error && (
-            <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+            <div
+              role="alert"
+              className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-4 py-3 text-sm font-medium text-[var(--danger)]"
+            >
               {error}
             </div>
           )}
           {notice && (
-            <div className="rounded-xl border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-4 py-3 text-sm text-[var(--forest)]">
+            <div className="rounded-xl border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-4 py-3 text-sm font-medium text-[var(--forest)]">
               {notice}
             </div>
           )}
@@ -139,29 +151,38 @@ export default function BookDetailPage() {
           ) : (
             book && (
               <>
-                <section className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-6">
-                  <div className="flex flex-col gap-6 sm:flex-row">
-                    <BookCover
-                      title={book.title}
-                      author={book.author}
-                      coverImageUrl={book.coverImageUrl}
-                      className="h-44 w-32"
-                    />
+                {/* Frontispiece Hero Sheet */}
+                <section
+                  style={{ boxShadow: 'var(--shadow-card)' }}
+                  className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-6 sm:p-8"
+                >
+                  <div className="flex flex-col gap-7 sm:flex-row">
+                    <div className="flex justify-center sm:block">
+                      <BookCover
+                        title={book.title}
+                        author={book.author}
+                        coverImageUrl={book.coverImageUrl}
+                        size="lg"
+                        className="h-56 w-40"
+                      />
+                    </div>
 
-                    <div className="flex-1 space-y-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <h1 className="text-2xl font-semibold text-[var(--ink-primary)]">
+                    <div className="flex min-w-0 flex-1 flex-col justify-between gap-6">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <h1 className="font-display text-3xl font-medium leading-tight tracking-[-0.02em] text-[var(--ink-primary)] sm:text-[2.1rem]">
                             {book.title}
                           </h1>
-                          <p className="mt-1 text-sm text-[var(--ink-secondary)]">{book.author}</p>
+                          <p className="font-display mt-1.5 text-lg italic text-[var(--ink-secondary)]">
+                            {book.author}
+                          </p>
                         </div>
 
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => setEditOpen(true)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--paper-border)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--accent)]"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--paper-border-strong)] bg-[var(--paper-bg)] px-3 py-1.5 text-xs font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             Edit
@@ -169,7 +190,7 @@ export default function BookDetailPage() {
                           <button
                             type="button"
                             onClick={() => setConfirmDelete(true)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-500/10 dark:text-red-400"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--danger)]/35 px-3 py-1.5 text-xs font-medium text-[var(--danger)] transition hover:bg-[var(--danger-soft)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             Delete
@@ -177,16 +198,16 @@ export default function BookDetailPage() {
                         </div>
                       </div>
 
-                      <dl className="grid grid-cols-2 gap-3 border-t border-[var(--paper-border)] pt-4 text-xs sm:grid-cols-4">
+                      <dl className="grid grid-cols-2 gap-4 border-t border-[var(--paper-border)] pt-5 text-xs sm:grid-cols-4">
                         <div>
                           <dt className="text-[var(--ink-muted)]">Category</dt>
-                          <dd className="mt-0.5 font-medium text-[var(--ink-primary)]">
+                          <dd className="mt-1 font-medium text-[var(--ink-primary)]">
                             {book.categoryName}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-[var(--ink-muted)]">Physical Shelf</dt>
-                          <dd className="mt-0.5 font-medium text-[var(--ink-primary)]">
+                          <dt className="text-[var(--ink-muted)]">Physical shelf</dt>
+                          <dd className="mt-1 font-medium text-[var(--ink-primary)]">
                             {book.status === 'READING'
                               ? `Off shelf (home: ${book.shelfLabel})`
                               : book.shelfLabel}
@@ -194,16 +215,20 @@ export default function BookDetailPage() {
                         </div>
                         <div>
                           <dt className="text-[var(--ink-muted)]">ISBN</dt>
-                          <dd className="mt-0.5 font-medium text-[var(--ink-primary)]">
+                          <dd className="mt-1 font-medium tabular-nums text-[var(--ink-primary)]">
                             {book.isbn || '—'}
                           </dd>
                         </div>
                         <div>
                           <dt className="text-[var(--ink-muted)]">Availability</dt>
-                          <dd className="mt-0.5">
+                          <dd className="mt-1">
                             <span
-                              className={`inline-block rounded-md px-2 py-0.5 font-medium ${BOOK_STATUS_META[book.status].badgeClass}`}
+                              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-medium ${BOOK_STATUS_META[book.status].badgeClass}`}
                             >
+                              <span
+                                aria-hidden="true"
+                                className={`h-1.5 w-1.5 rounded-full ${BOOK_STATUS_META[book.status].dotClass}`}
+                              />
                               {BOOK_STATUS_META[book.status].detailLabel}
                             </span>
                           </dd>
@@ -221,29 +246,44 @@ export default function BookDetailPage() {
                   />
 
                   {/* Active Lending Status */}
-                  <section className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
-                    <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-                      Lending Status
+                  <section
+                    style={{ boxShadow: 'var(--shadow-card)' }}
+                    className={`rounded-2xl border p-5 ${
+                      activeLoan
+                        ? 'border-[var(--brass)]/35 bg-[var(--paper-surface)]'
+                        : 'border-[var(--paper-border)] bg-[var(--paper-surface)]'
+                    }`}
+                  >
+                    <h2 className="font-display text-lg font-medium text-[var(--ink-primary)]">
+                      Lending status
                     </h2>
 
                     {activeLoan ? (
-                      <div className="mt-3 space-y-2 text-xs text-[var(--ink-secondary)]">
+                      <div className="mt-3 space-y-2 text-sm text-[var(--ink-secondary)]">
                         <p>
                           Currently lent to{' '}
                           <span className="font-semibold text-[var(--ink-primary)]">
                             {activeLoan.borrowerName}
                           </span>
                         </p>
-                        <p>Lent Date: {new Date(activeLoan.lentDate).toLocaleDateString()}</p>
+                        <p className="text-xs">
+                          Lent date: {new Date(activeLoan.lentDate).toLocaleDateString()}
+                        </p>
                         {activeLoan.dueDate && (
-                          <p>Due Date: {new Date(activeLoan.dueDate).toLocaleDateString()}</p>
+                          <p className="text-xs">
+                            Due date: {new Date(activeLoan.dueDate).toLocaleDateString()}
+                          </p>
                         )}
-                        {activeLoan.notes && <p className="italic">Notes: {activeLoan.notes}</p>}
+                        {activeLoan.notes && (
+                          <p className="font-display pt-1 text-sm italic text-[var(--ink-secondary)]">
+                            “{activeLoan.notes}”
+                          </p>
+                        )}
                         <button
                           type="button"
                           disabled={returning}
                           onClick={handleMarkReturned}
-                          className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[var(--forest)] px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                          className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[var(--forest)] px-4 py-2 text-xs font-semibold text-[#FCFBF7] transition hover:opacity-92 disabled:opacity-50 dark:text-[#121519]"
                         >
                           <CheckCircle2 className="h-4 w-4" />
                           {returning ? 'Marking Returned...' : 'Mark Returned'}
@@ -251,27 +291,27 @@ export default function BookDetailPage() {
                       </div>
                     ) : book.status === 'READING' ? (
                       <div className="mt-3">
-                        <p className="text-xs text-[var(--ink-secondary)]">
-                          Currently reading — books in progress are off the shelf and cannot be lent
-                          until completed or reset.
+                        <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                          Currently reading — books in progress are off the shelf and cannot be
+                          lent until completed or reset.
                         </p>
                         <button
                           type="button"
                           disabled
-                          className="mt-4 cursor-not-allowed rounded-lg bg-[var(--paper-muted)] px-4 py-2 text-xs font-medium text-[var(--ink-muted)]"
+                          className="mt-4 cursor-not-allowed rounded-xl bg-[var(--paper-muted)] px-4 py-2 text-xs font-medium text-[var(--ink-muted)]"
                         >
                           Lend Book
                         </button>
                       </div>
                     ) : (
                       <div className="mt-3">
-                        <p className="text-xs text-[var(--ink-secondary)]">
-                          This book is currently on your shelf and available to lend.
+                        <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+                          This book is resting on your shelf and ready to lend to a friend.
                         </p>
                         <button
                           type="button"
                           onClick={() => setLendOpen(true)}
-                          className="mt-4 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-medium text-white transition hover:opacity-90"
+                          className="mt-4 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[#FCFBF7] transition hover:opacity-92 dark:text-[#121519]"
                         >
                           Lend Book
                         </button>
@@ -281,41 +321,44 @@ export default function BookDetailPage() {
                 </div>
 
                 {/* Past Lending History */}
-                <section className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5">
-                  <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
-                    Past Lending History
+                <section
+                  style={{ boxShadow: 'var(--shadow-card)' }}
+                  className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-5 sm:p-6"
+                >
+                  <h2 className="font-display text-lg font-medium text-[var(--ink-primary)]">
+                    Past lending history
                   </h2>
                   {loanHistory.length === 0 ? (
                     <p className="mt-2 text-xs text-[var(--ink-muted)]">
-                      No past loans recorded for this book.
+                      No past loans recorded for this book yet.
                     </p>
                   ) : (
-                    <div className="mt-3 overflow-x-auto">
+                    <div className="mt-4 overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead>
                           <tr className="border-b border-[var(--paper-border)] text-[var(--ink-muted)]">
                             <th className="py-2 pr-4 font-medium">Borrower</th>
-                            <th className="py-2 pr-4 font-medium">Lent Date</th>
-                            <th className="py-2 pr-4 font-medium">Due Date</th>
-                            <th className="py-2 pr-4 font-medium">Returned Date</th>
+                            <th className="py-2 pr-4 font-medium">Lent date</th>
+                            <th className="py-2 pr-4 font-medium">Due date</th>
+                            <th className="py-2 pr-4 font-medium">Returned date</th>
                             <th className="py-2 font-medium">Notes</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[var(--paper-border)]">
+                        <tbody className="divide-y divide-[var(--paper-border)]/70">
                           {loanHistory.map((loan) => (
                             <tr key={loan.id}>
                               <td className="py-2.5 pr-4 font-medium text-[var(--ink-primary)]">
                                 {loan.borrowerName}
                               </td>
-                              <td className="py-2.5 pr-4 text-[var(--ink-secondary)]">
+                              <td className="py-2.5 pr-4 tabular-nums text-[var(--ink-secondary)]">
                                 {new Date(loan.lentDate).toLocaleDateString()}
                               </td>
-                              <td className="py-2.5 pr-4 text-[var(--ink-secondary)]">
+                              <td className="py-2.5 pr-4 tabular-nums text-[var(--ink-secondary)]">
                                 {loan.dueDate
                                   ? new Date(loan.dueDate).toLocaleDateString()
                                   : '—'}
                               </td>
-                              <td className="py-2.5 pr-4 text-[var(--forest)]">
+                              <td className="py-2.5 pr-4 tabular-nums text-[var(--forest)]">
                                 {loan.returnedDate
                                   ? new Date(loan.returnedDate).toLocaleDateString()
                                   : '—'}
@@ -355,19 +398,34 @@ export default function BookDetailPage() {
                 />
 
                 {confirmDelete && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-                    <div className="w-full max-w-sm rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-6 shadow-xl">
-                      <h3 className="text-base font-semibold text-[var(--ink-primary)]">
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="delete-book-title"
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) setConfirmDelete(false);
+                    }}
+                    className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-[#14191F]/50 p-4 backdrop-blur-[2px]"
+                  >
+                    <div
+                      style={{ boxShadow: 'var(--shadow-overlay)' }}
+                      className="animate-modal-in w-full max-w-sm rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-6"
+                    >
+                      <h3
+                        id="delete-book-title"
+                        className="font-display text-xl font-medium text-[var(--ink-primary)]"
+                      >
                         Delete “{book.title}”?
                       </h3>
-                      <p className="mt-2 text-xs text-[var(--ink-secondary)]">
-                        This permanently removes the book record and its loan history.
+                      <p className="mt-2 text-xs leading-relaxed text-[var(--ink-secondary)]">
+                        This permanently removes the book record and its loan history from your
+                        library.
                       </p>
-                      <div className="mt-5 flex justify-end gap-2">
+                      <div className="mt-6 flex justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => setConfirmDelete(false)}
-                          className="rounded-lg border border-[var(--paper-border)] px-3 py-1.5 text-xs font-medium text-[var(--ink-secondary)]"
+                          className="rounded-lg border border-[var(--paper-border-strong)] px-3.5 py-2 text-xs font-medium text-[var(--ink-secondary)] transition hover:text-[var(--ink-primary)]"
                         >
                           Cancel
                         </button>
@@ -375,7 +433,7 @@ export default function BookDetailPage() {
                           type="button"
                           disabled={deleting}
                           onClick={handleDeleteBook}
-                          className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                          className="rounded-lg bg-[var(--danger)] px-3.5 py-2 text-xs font-semibold text-[#FCFBF7] transition hover:opacity-92 disabled:opacity-50"
                         >
                           {deleting ? 'Deleting...' : 'Delete Book'}
                         </button>

@@ -55,17 +55,17 @@ interface Palette {
 }
 
 const LIGHT_PALETTE: Palette = {
-  accent: [140, 74, 47],
-  forest: [47, 93, 80],
-  ink: [92, 85, 76],
-  paperWash: [250, 248, 245],
+  accent: [39, 64, 89],
+  forest: [43, 98, 78],
+  ink: [78, 88, 99],
+  paperWash: [246, 242, 233],
 };
 
 const DARK_PALETTE: Palette = {
-  accent: [217, 138, 99],
-  forest: [98, 174, 152],
-  ink: [178, 170, 160],
-  paperWash: [20, 19, 17],
+  accent: [116, 163, 206],
+  forest: [102, 184, 154],
+  ink: [170, 178, 188],
+  paperWash: [18, 21, 25],
 };
 
 function seeded(seed: number): number {

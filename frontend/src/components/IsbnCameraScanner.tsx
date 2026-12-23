@@ -373,7 +373,7 @@ export function IsbnCameraScanner({ onDetected, onClose }: IsbnCameraScannerProp
               aria-label={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
               className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
                 torchOn
-                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[#FCFBF7] dark:text-[#121519]'
                   : 'border-[var(--paper-border)] bg-[var(--paper-surface)] text-[var(--ink-primary)]'
               }`}
             >
@@ -429,7 +429,7 @@ export function IsbnCameraScanner({ onDetected, onClose }: IsbnCameraScannerProp
       </div>
 
       {cameraError ? (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-3 text-xs text-red-700 dark:text-red-300">
+        <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-3 py-3 text-xs font-medium text-[var(--danger)]">
           {cameraError}
         </div>
       ) : (

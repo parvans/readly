@@ -57,6 +57,15 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
     };
   }, [bookId]);
 
+  useEffect(() => {
+    if (!bookId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !lendOpen) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [bookId, lendOpen, onClose]);
+
   if (!bookId) return null;
 
   const handleSaveProgress = async (targetPage: number) => {
@@ -98,31 +107,46 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/35 backdrop-blur-[1px]">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-[var(--paper-border)] bg-[var(--paper-surface)] shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Book quick actions"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="animate-fade-in fixed inset-0 z-40 flex justify-end bg-[#14191F]/40 backdrop-blur-[2px]"
+    >
+      <div
+        style={{ boxShadow: 'var(--shadow-overlay)' }}
+        className="animate-drawer-in flex h-full w-full max-w-md flex-col border-l border-[var(--paper-border)] bg-[var(--paper-surface)]"
+      >
         <div className="flex items-center justify-between border-b border-[var(--paper-border)] px-5 py-4">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-            Quick Actions
+          <span className="font-display text-base font-medium text-[var(--ink-secondary)]">
+            Book details
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[var(--ink-secondary)] hover:bg-[var(--paper-muted)]"
+            aria-label="Close drawer"
+            className="rounded-lg p-1.5 text-[var(--ink-secondary)] transition hover:bg-[var(--paper-muted)] hover:text-[var(--ink-primary)]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-5">
-          {loading && <p className="text-sm text-[var(--ink-secondary)]">Loading book...</p>}
+          {loading && <p className="text-sm text-[var(--ink-secondary)]">Loading book…</p>}
 
           {error && (
-            <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]"
+            >
               {error}
             </div>
           )}
           {feedback && (
-            <div className="mb-4 rounded-lg border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-3 py-2 text-xs text-[var(--forest)]">
+            <div className="mb-4 rounded-xl border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--forest)]">
               {feedback}
             </div>
           )}
@@ -134,14 +158,17 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
                   title={book.title}
                   author={book.author}
                   coverImageUrl={book.coverImageUrl}
-                  className="h-28 w-20"
+                  size="sm"
+                  className="h-32 w-[86px]"
                 />
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-lg font-semibold leading-snug text-[var(--ink-primary)]">
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <h2 className="font-display text-xl font-medium leading-snug text-[var(--ink-primary)]">
                     {book.title}
                   </h2>
-                  <p className="mt-0.5 text-sm text-[var(--ink-secondary)]">{book.author}</p>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  <p className="font-display mt-0.5 text-sm italic text-[var(--ink-secondary)]">
+                    {book.author}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
                     <span className="rounded-md bg-[var(--paper-muted)] px-2 py-0.5 text-xs text-[var(--ink-secondary)]">
                       {book.categoryName}
                     </span>
@@ -160,12 +187,18 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
                 onUpdateProgress={handleSaveProgress}
               />
 
-              <section className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-4">
+              <section className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-[var(--ink-primary)]">Lending</h3>
+                  <h3 className="font-display text-base font-medium text-[var(--ink-primary)]">
+                    Lending
+                  </h3>
                   <span
-                    className={`rounded-md px-2 py-0.5 text-xs font-medium ${BOOK_STATUS_META[book.status].badgeClass}`}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ${BOOK_STATUS_META[book.status].badgeClass}`}
                   >
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full ${BOOK_STATUS_META[book.status].dotClass}`}
+                    />
                     {BOOK_STATUS_META[book.status].label}
                   </span>
                 </div>
@@ -182,12 +215,16 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
                     {activeLoan.dueDate && (
                       <p>Due: {new Date(activeLoan.dueDate).toLocaleDateString()}</p>
                     )}
-                    {activeLoan.notes && <p className="italic">“{activeLoan.notes}”</p>}
+                    {activeLoan.notes && (
+                      <p className="font-display italic text-[var(--ink-secondary)]">
+                        “{activeLoan.notes}”
+                      </p>
+                    )}
                     <button
                       type="button"
                       disabled={returningLoan}
                       onClick={handleMarkReturned}
-                      className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--forest)] px-3 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
+                      className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--forest)] px-3 py-2.5 text-xs font-semibold text-[#FCFBF7] transition hover:opacity-92 disabled:opacity-50 dark:text-[#121519]"
                     >
                       <CheckCircle2 className="h-4 w-4" />
                       {returningLoan ? 'Returning...' : 'Mark Returned'}
@@ -195,21 +232,21 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
                   </div>
                 ) : book.status === 'READING' ? (
                   <div className="mt-3">
-                    <p className="text-xs text-[var(--ink-secondary)]">
+                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
                       Currently reading — books in progress are off the shelf and cannot be lent
                       until completed or reset.
                     </p>
                     <button
                       type="button"
                       disabled
-                      className="mt-3 w-full cursor-not-allowed rounded-lg bg-[var(--paper-muted)] px-3 py-2 text-xs font-medium text-[var(--ink-muted)]"
+                      className="mt-3 w-full cursor-not-allowed rounded-xl bg-[var(--paper-muted)] px-3 py-2.5 text-xs font-medium text-[var(--ink-muted)]"
                     >
                       Lend Book
                     </button>
                   </div>
                 ) : (
                   <div className="mt-3">
-                    <p className="text-xs text-[var(--ink-secondary)]">
+                    <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
                       {book.readingState === 'COMPLETED'
                         ? 'Finished reading — currently on your shelf and ready to lend.'
                         : 'Currently available on your shelf.'}
@@ -217,7 +254,7 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
                     <button
                       type="button"
                       onClick={() => setLendOpen(true)}
-                      className="mt-3 w-full rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-medium text-white transition hover:opacity-90"
+                      className="mt-3 w-full rounded-xl bg-[var(--accent)] px-3 py-2.5 text-xs font-semibold text-[#FCFBF7] transition hover:opacity-92 dark:text-[#121519]"
                     >
                       Lend Book
                     </button>
@@ -229,14 +266,14 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
         </div>
 
         {book && (
-          <div className="border-t border-[var(--paper-border)] px-5 py-3">
+          <div className="border-t border-[var(--paper-border)] px-5 py-3.5">
             <Link
               href={`/books/${book.id}`}
               onClick={onClose}
-              className="inline-flex w-full items-center justify-between rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
+              className="inline-flex w-full items-center justify-between rounded-xl border border-[var(--paper-border-strong)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
             >
               <span>Full Book Details & History</span>
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4 text-[var(--accent)]" />
             </Link>
           </div>
         )}

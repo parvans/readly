@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { ReadlyLogo } from '@/components/ReadlyLogo';
 import { useAuthStore } from '@/store/useAuthStore';
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -22,10 +23,9 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (!checked || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--paper-bg)]">
-        <div className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-surface)] px-6 py-4 text-sm text-[var(--ink-secondary)]">
-          Opening your library...
-        </div>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[var(--paper-bg)]">
+        <ReadlyLogo size="md" />
+        <p className="text-sm text-[var(--ink-muted)]">Opening your library…</p>
       </div>
     );
   }

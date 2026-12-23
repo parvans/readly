@@ -80,7 +80,7 @@ export function PaginationControls({ pagination, onPageChange }: PaginationContr
               aria-current={item === page ? 'page' : undefined}
               className={`min-w-[32px] rounded-lg border px-2.5 py-1.5 text-xs font-medium tabular-nums transition ${
                 item === page
-                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                  ? 'border-[var(--accent)] bg-[var(--accent)] text-[#FCFBF7] dark:text-[#121519]'
                   : 'border-[var(--paper-border)] bg-[var(--paper-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent)] hover:text-[var(--ink-primary)]'
               }`}
             >

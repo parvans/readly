@@ -42,6 +42,17 @@ function GoogleIcon() {
   );
 }
 
+const DECORATIVE_SPINES = [
+  { h: 'h-20', w: 'w-5', bg: 'bg-[#F6F2E9]/14' },
+  { h: 'h-28', w: 'w-7', bg: 'bg-[#DBA44E]/35' },
+  { h: 'h-24', w: 'w-6', bg: 'bg-[#F6F2E9]/18' },
+  { h: 'h-32', w: 'w-8', bg: 'bg-[#66B89A]/28' },
+  { h: 'h-22', w: 'w-5', bg: 'bg-[#F6F2E9]/12' },
+  { h: 'h-26', w: 'w-6', bg: 'bg-[#F6F2E9]/22' },
+  { h: 'h-30', w: 'w-7', bg: 'bg-[#DBA44E]/24' },
+  { h: 'h-20', w: 'w-6', bg: 'bg-[#F6F2E9]/14' },
+];
+
 function AuthFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -174,184 +185,234 @@ function AuthFormContent() {
   const showOAuthSection = mode === 'login' || mode === 'register';
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--paper-bg)] px-4 py-6">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between">
-        <Link href="/">
-          <ReadlyLogo size="sm" />
-        </Link>
-        <ThemeToggle />
-      </div>
+    <div className="paper-grain min-h-screen bg-[var(--paper-bg)] lg:grid lg:grid-cols-12">
+      {/* Left Split-Leaf Ex Libris Cover Panel (desktop) */}
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#274059] p-12 text-[#F7F2E7] dark:bg-[#16212D] lg:col-span-5 lg:flex">
+        <span
+          aria-hidden="true"
+          className="book-spine-crease pointer-events-none absolute inset-y-0 left-0 w-10 opacity-70"
+        />
 
-      <div className="mx-auto my-auto w-full max-w-md py-10">
-        <div className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-7 shadow-sm">
-          {showOAuthSection && (
-            <div className="mb-6 grid grid-cols-2 rounded-xl bg-[var(--paper-muted)] p-1">
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className={`rounded-lg py-2 text-sm font-medium transition ${
-                  mode === 'login'
-                    ? 'bg-[var(--paper-surface)] text-[var(--ink-primary)] shadow-xs'
-                    : 'text-[var(--ink-secondary)]'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode('register')}
-                className={`rounded-lg py-2 text-sm font-medium transition ${
-                  mode === 'register'
-                    ? 'bg-[var(--paper-surface)] text-[var(--ink-primary)] shadow-xs'
-                    : 'text-[var(--ink-secondary)]'
-                }`}
-              >
-                Register
-              </button>
-            </div>
-          )}
+        <div className="relative z-10">
+          <Link href="/" className="inline-block rounded-lg">
+            <ReadlyLogo size="md" tone="inverted" />
+          </Link>
+        </div>
 
-          <h1 className="text-xl font-semibold text-[var(--ink-primary)]">
-            {mode === 'login' && 'Welcome back'}
-            {mode === 'register' && 'Create your library'}
-            {mode === 'forgot' && 'Reset your password'}
-            {mode === 'reset' && 'Choose a new password'}
-          </h1>
-          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-            {mode === 'login' && 'Sign in to access your private book collection.'}
-            {mode === 'register' && 'Your shelves, reading progress, and loans stay private.'}
-            {mode === 'forgot' && 'Enter your account email and we will send a reset link.'}
-            {mode === 'reset' && 'Enter your new password below.'}
+        <div className="relative z-10 max-w-sm space-y-6">
+          <span
+            aria-hidden="true"
+            className="block h-[2px] w-10 rounded-full bg-[#DBA44E]/80"
+          />
+          <blockquote className="font-display text-[1.85rem] font-normal italic leading-[1.3] tracking-[-0.01em] text-[#FCFBF7]">
+            “A room without books is like a body without a soul.”
+          </blockquote>
+          <p className="text-sm text-[#F7F2E7]/72">
+            Your private catalog for physical shelves, bookmarked pages, and the stories you
+            share with friends.
           </p>
+        </div>
 
-          {error && (
-            <div
-              role="alert"
-              className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300"
-            >
-              {error}
-            </div>
-          )}
-          {notice && (
-            <div className="mt-4 rounded-lg border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-3 py-2 text-xs text-[var(--forest)]">
-              {notice}
-            </div>
-          )}
+        {/* Quiet minimal row of standing book spines */}
+        <div aria-hidden="true" className="relative z-10">
+          <div className="flex items-end gap-2">
+            {DECORATIVE_SPINES.map((spine, idx) => (
+              <div
+                key={idx}
+                className={`${spine.h} ${spine.w} ${spine.bg} rounded-t-[3px] border border-[#FCFBF7]/15 ${
+                  idx === 5 ? 'origin-bottom rotate-6' : ''
+                }`}
+              />
+            ))}
+          </div>
+          <div className="h-[2px] w-full rounded-full bg-[#FCFBF7]/20" />
+        </div>
+      </aside>
 
-          {showOAuthSection && (
-            <div className="mt-5">
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                className="inline-flex w-full items-center justify-center gap-2.5 rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
+      {/* Right Flyleaf Auth Form */}
+      <div className="flex min-h-screen flex-col px-5 py-6 sm:px-8 lg:col-span-7">
+        <div className="mx-auto flex w-full max-w-md items-center justify-between lg:max-w-lg lg:justify-end">
+          <Link href="/" className="lg:hidden">
+            <ReadlyLogo size="sm" />
+          </Link>
+          <ThemeToggle />
+        </div>
+
+        <div className="mx-auto my-auto w-full max-w-md py-10">
+          <div
+            style={{ boxShadow: 'var(--shadow-card)' }}
+            className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)] p-7 sm:p-8"
+          >
+            {showOAuthSection && (
+              <div className="mb-6 grid grid-cols-2 rounded-xl bg-[var(--paper-muted)] p-1">
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className={`rounded-lg py-2 text-sm font-medium transition ${
+                    mode === 'login'
+                      ? 'bg-[var(--paper-surface)] text-[var(--ink-primary)] shadow-xs'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('register')}
+                  className={`rounded-lg py-2 text-sm font-medium transition ${
+                    mode === 'register'
+                      ? 'bg-[var(--paper-surface)] text-[var(--ink-primary)] shadow-xs'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  Register
+                </button>
+              </div>
+            )}
+
+            <h1 className="font-display text-2xl font-medium text-[var(--ink-primary)]">
+              {mode === 'login' && 'Welcome back to your shelves'}
+              {mode === 'register' && 'Create your private library'}
+              {mode === 'forgot' && 'Reset your password'}
+              {mode === 'reset' && 'Choose a new password'}
+            </h1>
+            <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
+              {mode === 'login' && 'Sign in to revisit your collection and pick up where you left off.'}
+              {mode === 'register' && 'Your shelves, reading progress, and loans always stay private.'}
+              {mode === 'forgot' && 'Enter your account email and we will send a reset link.'}
+              {mode === 'reset' && 'Enter your new password below.'}
+            </p>
+
+            {error && (
+              <div
+                role="alert"
+                className="mt-4 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]"
               >
-                <GoogleIcon />
-                <span>Continue with Google</span>
-              </button>
+                {error}
+              </div>
+            )}
+            {notice && (
+              <div className="mt-4 rounded-lg border border-[var(--forest)]/30 bg-[var(--forest-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--forest)]">
+                {notice}
+              </div>
+            )}
 
-              {!googleEnabled && (
-                <p className="mt-1.5 text-center text-[11px] text-[var(--ink-muted)]">
-                  Google OAuth requires server configuration.
-                </p>
+            {showOAuthSection && (
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--paper-border-strong)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
+                >
+                  <GoogleIcon />
+                  <span>Continue with Google</span>
+                </button>
+
+                {!googleEnabled && (
+                  <p className="mt-1.5 text-center text-[11px] text-[var(--ink-muted)]">
+                    Google OAuth requires server configuration.
+                  </p>
+                )}
+
+                <div className="my-5 flex items-center gap-3">
+                  <div className="h-px flex-1 bg-[var(--paper-border)]" />
+                  <span className="text-xs text-[var(--ink-muted)]">or continue with email</span>
+                  <div className="h-px flex-1 bg-[var(--paper-border)]" />
+                </div>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleSubmit}
+              className={showOAuthSection ? 'space-y-4' : 'mt-5 space-y-4'}
+            >
+              {mode !== 'reset' && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3.5 py-2.5 text-sm text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent)]"
+                  />
+                </div>
               )}
 
-              <div className="my-5 flex items-center gap-3">
-                <div className="h-px flex-1 bg-[var(--paper-border)]" />
-                <span className="text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  or continue with email
-                </span>
-                <div className="h-px flex-1 bg-[var(--paper-border)]" />
-              </div>
+              {mode !== 'forgot' && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                    {mode === 'reset' ? 'New Password' : 'Password'}
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    className="w-full rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3.5 py-2.5 text-sm text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent)]"
+                  />
+                </div>
+              )}
+
+              {(mode === 'register' || mode === 'reset') && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                    Confirm Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    className="w-full rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3.5 py-2.5 text-sm text-[var(--ink-primary)] outline-none transition focus:border-[var(--accent)]"
+                  />
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-[#FCFBF7] shadow-xs transition hover:opacity-92 disabled:opacity-50 dark:text-[#121519]"
+              >
+                {submitting
+                  ? 'Please wait...'
+                  : mode === 'login'
+                  ? 'Sign In'
+                  : mode === 'register'
+                  ? 'Create Account'
+                  : mode === 'forgot'
+                  ? 'Send Reset Link'
+                  : 'Save New Password'}
+              </button>
+            </form>
+
+            <div className="mt-5 text-center text-xs text-[var(--ink-secondary)]">
+              {mode === 'login' && (
+                <button
+                  type="button"
+                  onClick={() => switchMode('forgot')}
+                  className="font-medium text-[var(--accent)] hover:underline"
+                >
+                  Forgot your password?
+                </button>
+              )}
+              {(mode === 'forgot' || mode === 'reset') && (
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="font-medium text-[var(--accent)] hover:underline"
+                >
+                  Back to Sign In
+                </button>
+              )}
             </div>
-          )}
-
-          <form onSubmit={handleSubmit} className={showOAuthSection ? 'space-y-4' : 'mt-5 space-y-4'}>
-            {mode !== 'reset' && (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-            )}
-
-            {mode !== 'forgot' && (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                  {mode === 'reset' ? 'New Password' : 'Password'}
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-            )}
-
-            {(mode === 'register' || mode === 'reset') && (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]">
-                  Confirm Password
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Re-enter password"
-                  className="w-full rounded-lg border border-[var(--paper-border)] bg-[var(--paper-bg)] px-3 py-2 text-sm text-[var(--ink-primary)] outline-none focus:border-[var(--accent)]"
-                />
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90 disabled:opacity-50"
-            >
-              {submitting
-                ? 'Please wait...'
-                : mode === 'login'
-                ? 'Sign In'
-                : mode === 'register'
-                ? 'Create Account'
-                : mode === 'forgot'
-                ? 'Send Reset Link'
-                : 'Save New Password'}
-            </button>
-          </form>
-
-          <div className="mt-4 text-center text-xs text-[var(--ink-secondary)]">
-            {mode === 'login' && (
-              <button
-                type="button"
-                onClick={() => switchMode('forgot')}
-                className="text-[var(--accent)] hover:underline"
-              >
-                Forgot your password?
-              </button>
-            )}
-            {(mode === 'forgot' || mode === 'reset') && (
-              <button
-                type="button"
-                onClick={() => switchMode('login')}
-                className="text-[var(--accent)] hover:underline"
-              >
-                Back to Sign In
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -364,7 +425,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-[var(--paper-bg)] text-sm text-[var(--ink-secondary)]">
-          Loading...
+          Loading…
         </div>
       }
     >
