@@ -5,6 +5,13 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../.env.local') });
 
+const rawFrontendUrls = (process.env.FRONTEND_URL ?? 'http://localhost:3000')
+  .split(',')
+  .map((url) => url.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+const primaryFrontendUrl = rawFrontendUrls[0] ?? 'http://localhost:3000';
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
@@ -12,7 +19,8 @@ export const env = {
   jwtSecret:
     process.env.JWT_SECRET ??
     (process.env.NODE_ENV === 'test' ? 'test-jwt-secret-key-at-least-32-chars' : ''),
-  frontendUrl: (process.env.FRONTEND_URL ?? 'http://localhost:3000').replace(/\/+$/, ''),
+  frontendUrl: primaryFrontendUrl,
+  allowedOrigins: rawFrontendUrls.length > 0 ? rawFrontendUrls : [primaryFrontendUrl],
   smtpHost: process.env.SMTP_HOST ?? '',
   smtpPort: Number(process.env.SMTP_PORT ?? 587),
   smtpSecure: process.env.SMTP_SECURE === 'true',
@@ -27,9 +35,9 @@ export const env = {
 
 export function assertServerEnv(): void {
   if (!env.mongodbUri) {
-    throw new Error('MONGODB_URI is required in backend/.env.local');
+    throw new Error('MONGODB_URI is required');
   }
   if (!env.jwtSecret || env.jwtSecret.length < 16) {
-    throw new Error('JWT_SECRET (at least 16 characters) is required in backend/.env');
+    throw new Error('JWT_SECRET (at least 16 characters) is required');
   }
 }
