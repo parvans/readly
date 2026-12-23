@@ -1,7 +1,7 @@
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
-import helmet from 'helmet';
+import * as helmetModule from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.route.js';
@@ -9,6 +9,11 @@ import bookRoutes from './routes/books.route.js';
 import categoryRoutes from './routes/categories.route.js';
 import loanRoutes from './routes/loans.route.js';
 import shelfRoutes from './routes/shelves.route.js';
+
+const helmet =
+  typeof helmetModule === 'function'
+    ? (helmetModule as unknown as () => express.RequestHandler)
+    : helmetModule.default;
 
 export function createApp() {
   const app = express();
