@@ -56,7 +56,7 @@ export default function LandingPage() {
     <div className="paper-grain relative flex min-h-screen flex-col overflow-hidden bg-[var(--paper-bg)] text-[var(--ink-primary)]">
       <BookshelfMatrixCanvas />
 
-      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5 sm:px-8">
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-5 sm:px-8">
         <ReadlyLogo size="md" />
 
         <div className="flex items-center gap-3">
@@ -79,30 +79,30 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-6 pb-20 pt-10 sm:px-8 sm:pt-16">
+      <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-8 sm:px-8 sm:pb-20 sm:pt-16">
         {/* Asymmetric Hero: Literary Copy + Tactile Living Bookplate Shelf */}
-        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
-          <div className="animate-hero-settle lg:col-span-7">
-            <h1 className="font-display max-w-[16ch] text-[2.6rem] font-medium leading-[1.07] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[3.5rem]">
+        <div className="grid items-center gap-10 sm:gap-12 lg:grid-cols-12 lg:gap-10">
+          <div className="animate-hero-settle min-w-0 lg:col-span-7">
+            <h1 className="font-display max-w-[16ch] text-[2.15rem] font-medium leading-[1.08] tracking-[-0.025em] text-[var(--ink-primary)] sm:text-[3.5rem]">
               Every physical book you own, cleanly indexed.
             </h1>
-            <p className="mt-6 max-w-[54ch] text-base leading-relaxed text-[var(--ink-secondary)] sm:text-[1.1rem]">
+            <p className="mt-5 max-w-[54ch] text-base leading-relaxed text-[var(--ink-secondary)] sm:mt-6 sm:text-[1.1rem]">
               A quiet home for the books on your shelves. Organize volumes by room and genre,
               tuck a digital bookmark at your latest page, and always remember who borrowed a
               favorite copy.
             </p>
 
-            <div className="mt-9 flex flex-wrap items-center gap-3">
+            <div className="mt-8 flex flex-wrap items-center gap-3 sm:mt-9">
               <Link
                 href={user ? '/dashboard' : '/login?mode=register'}
-                className="inline-flex items-center justify-center rounded-xl bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-[#FCFBF7] shadow-sm transition hover:opacity-92 dark:text-[#121519]"
+                className="inline-flex items-center justify-center rounded-xl bg-[var(--accent)] px-5 py-3 text-sm font-semibold text-[#FCFBF7] shadow-sm transition hover:opacity-92 sm:px-6 dark:text-[#121519]"
               >
                 {user ? 'Go to Library Dashboard' : 'Create Your Private Library'}
               </Link>
               {!user && (
                 <Link
                   href="/login"
-                  className="rounded-xl border border-[var(--paper-border-strong)] bg-[var(--paper-surface)]/90 px-6 py-3 text-sm font-semibold text-[var(--ink-primary)] backdrop-blur-xs transition hover:border-[var(--accent)]"
+                  className="rounded-xl border border-[var(--paper-border-strong)] bg-[var(--paper-surface)]/90 px-5 py-3 text-sm font-semibold text-[var(--ink-primary)] backdrop-blur-xs transition hover:border-[var(--accent)] sm:px-6"
                 >
                   Sign In
                 </Link>
@@ -113,37 +113,37 @@ export default function LandingPage() {
           {/* Tactile Shelf Vignette */}
           <div
             aria-hidden="true"
-            className="animate-hero-settle-delay mx-auto w-full max-w-md lg:col-span-5 lg:max-w-none"
+            className="animate-hero-settle-delay mx-auto w-full max-w-md min-w-0 lg:col-span-5 lg:max-w-none"
           >
             <div
               style={{ boxShadow: 'var(--shadow-card)' }}
-              className="rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)]/94 p-6 pb-5 backdrop-blur-xs sm:p-7 sm:pb-6"
+              className="overflow-hidden rounded-2xl border border-[var(--paper-border)] bg-[var(--paper-surface)]/94 p-4 pb-4 backdrop-blur-xs sm:p-7 sm:pb-6"
             >
               {/* Three cloth-bound editions resting on a quiet shelf ledge */}
-              <div className="flex items-end justify-center gap-4 px-2 pb-3 pt-2">
+              <div className="flex items-end justify-center gap-2.5 px-1 pb-2.5 pt-2 sm:gap-4 sm:px-2 sm:pb-3">
                 <div className="-rotate-2 transition-transform duration-300 hover:rotate-0">
                   <BookCover
                     title="Invisible Cities"
                     author="Italo Calvino"
                     size="sm"
-                    className="h-36 w-[98px]"
+                    className="h-24 w-[68px] sm:h-36 sm:w-[98px]"
                   />
                 </div>
-                <div className="relative -translate-y-2.5">
+                <div className="relative -translate-y-2 sm:-translate-y-2.5">
                   <BookCover
                     title="The Shadow of the Wind"
                     author="Carlos Ruiz Zafón"
                     size="sm"
-                    className="h-44 w-[118px]"
+                    className="h-[116px] w-[84px] sm:h-44 sm:w-[118px]"
                   />
-                  <span className="absolute right-4 -bottom-3 h-5 w-2.5 rounded-b-[2px] bg-[var(--brass)] shadow-xs" />
+                  <span className="absolute right-3 -bottom-2.5 h-4 w-2 rounded-b-[2px] bg-[var(--brass)] shadow-xs sm:right-4 sm:-bottom-3 sm:h-5 sm:w-2.5" />
                 </div>
                 <div className="rotate-2 transition-transform duration-300 hover:rotate-0">
                   <BookCover
                     title="A Field Guide to Getting Lost"
                     author="Rebecca Solnit"
                     size="sm"
-                    className="h-32 w-[90px]"
+                    className="h-[88px] w-[64px] sm:h-32 sm:w-[90px]"
                   />
                 </div>
               </div>
@@ -152,8 +152,8 @@ export default function LandingPage() {
               <div className="shelf-ledge h-2.5 w-full rounded-full shadow-inner" />
 
               {/* Quiet bookmark note beneath the shelf */}
-              <div className="mt-5 flex items-start justify-between gap-4 border-t border-[var(--paper-border)] pt-4">
-                <div>
+              <div className="mt-4 flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-t border-[var(--paper-border)] pt-4 sm:mt-5">
+                <div className="min-w-0">
                   <p className="font-display text-base font-medium text-[var(--ink-primary)]">
                     The Shadow of the Wind
                   </p>
@@ -169,7 +169,7 @@ export default function LandingPage() {
                 <div className="h-full w-[44%] rounded-full bg-[var(--accent)]" />
               </div>
 
-              <div className="mt-4 flex items-center justify-between text-xs text-[var(--ink-muted)]">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-[var(--ink-muted)]">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--forest)]" />
                   1 on shelf
@@ -213,7 +213,7 @@ export default function LandingPage() {
       </main>
 
       <footer className="relative z-10 border-t border-[var(--paper-border)] bg-[var(--paper-bg)]/85 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-6 py-6 text-xs text-[var(--ink-secondary)] sm:flex-row sm:px-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-[var(--ink-secondary)] sm:flex-row sm:px-8">
           <p>© 2026 Readly · Build by Parvan S</p>
           <div className="flex items-center gap-5">
             <a
