@@ -167,12 +167,15 @@ export async function googleOAuthCallback(req: Request, res: Response): Promise<
     });
 
     if (!tokenResponse.ok) {
+      const errorBody = await tokenResponse.text().catch(() => '');
+      console.error('Google OAuth token exchange failed:', tokenResponse.status, errorBody);
       redirectWithError('oauth_failed');
       return;
     }
 
     const tokenData = (await tokenResponse.json()) as { access_token?: string };
     if (!tokenData.access_token) {
+      console.error('Google OAuth token exchange missing access_token');
       redirectWithError('oauth_failed');
       return;
     }
@@ -182,6 +185,8 @@ export async function googleOAuthCallback(req: Request, res: Response): Promise<
     });
 
     if (!userInfoResponse.ok) {
+      const errorBody = await userInfoResponse.text().catch(() => '');
+      console.error('Google OAuth userinfo failed:', userInfoResponse.status, errorBody);
       redirectWithError('oauth_failed');
       return;
     }
@@ -195,6 +200,7 @@ export async function googleOAuthCallback(req: Request, res: Response): Promise<
     };
 
     if (!profile.sub || !profile.email) {
+      console.error('Google OAuth userinfo missing sub or email');
       redirectWithError('oauth_failed');
       return;
     }
@@ -239,7 +245,8 @@ export async function googleOAuthCallback(req: Request, res: Response): Promise<
     const authToken = signAuthToken({ id: user._id.toString(), email: user.email });
     setAuthCookie(res, authToken);
     res.redirect(302, `${env.frontendUrl}/dashboard`);
-  } catch {
+  } catch (err) {
+    console.error('Google OAuth callback error:', err);
     redirectWithError('oauth_failed');
   }
 }
