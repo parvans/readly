@@ -10,10 +10,24 @@ import categoryRoutes from './routes/categories.route.js';
 import loanRoutes from './routes/loans.route.js';
 import shelfRoutes from './routes/shelves.route.js';
 
-const helmet =
-  typeof helmetModule === 'function'
-    ? (helmetModule as unknown as () => express.RequestHandler)
-    : helmetModule.default;
+type HelmetFactory = () => express.RequestHandler;
+
+function resolveHelmet(mod: unknown): HelmetFactory {
+  if (typeof mod === 'function') {
+    return mod as HelmetFactory;
+  }
+  const obj = mod as { default?: unknown } | null;
+  if (obj && typeof obj.default === 'function') {
+    return obj.default as HelmetFactory;
+  }
+  const nested = obj?.default as { default?: unknown } | undefined;
+  if (nested && typeof nested.default === 'function') {
+    return nested.default as HelmetFactory;
+  }
+  throw new Error('Could not resolve helmet middleware function');
+}
+
+const helmet = resolveHelmet(helmetModule);
 
 export function createApp() {
   const app = express();
