@@ -69,6 +69,7 @@ describe('LandingPage with BookshelfMatrixCanvas', () => {
 
     fireEvent(window, new MouseEvent('pointermove', { clientX: 200, clientY: 160 }));
     fireEvent(window, new MouseEvent('pointermove', { clientX: 260, clientY: 210 }));
+    fireEvent(window, new MouseEvent('pointerdown', { clientX: 260, clientY: 210 }));
     unmount();
   });
 });
