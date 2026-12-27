@@ -12,14 +12,18 @@ const rawFrontendUrls = (process.env.FRONTEND_URL ?? 'http://localhost:3000')
 
 const primaryFrontendUrl = rawFrontendUrls[0] ?? 'http://localhost:3000';
 
+function cleanSecretEnv(raw?: string): string {
+  return (raw ?? '').trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 4000),
-  mongodbUri: (process.env.MONGODB_URI ?? '').trim(),
-  jwtSecret: (
+  mongodbUri: cleanSecretEnv(process.env.MONGODB_URI),
+  jwtSecret: cleanSecretEnv(
     process.env.JWT_SECRET ??
-    (process.env.NODE_ENV === 'test' ? 'test-jwt-secret-key-at-least-32-chars' : '')
-  ).trim(),
+      (process.env.NODE_ENV === 'test' ? 'test-jwt-secret-key-at-least-32-chars' : '')
+  ),
   frontendUrl: primaryFrontendUrl,
   allowedOrigins: rawFrontendUrls.length > 0 ? rawFrontendUrls : [primaryFrontendUrl],
   smtpHost: (process.env.SMTP_HOST ?? '').trim(),
@@ -28,12 +32,12 @@ export const env = {
   smtpUser: (process.env.SMTP_USER ?? '').trim(),
   smtpPass: process.env.SMTP_PASS ?? '',
   smtpFrom: (process.env.SMTP_FROM ?? 'Readly <no-reply@readly.local>').trim(),
-  googleClientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
-  googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
-  googleRedirectUri: (process.env.GOOGLE_REDIRECT_URI ?? '').trim().replace(/\/+$/, ''),
-  googleBooksApiKey: (process.env.GOOGLE_BOOKS_API_KEY ?? '').trim(),
-  aiGatewayApiKey: (process.env.AI_GATEWAY_API_KEY ?? '').trim(),
-  wishlistLlmModel: (process.env.WISHLIST_LLM_MODEL ?? 'google/gemini-3-flash').trim(),
+  googleClientId: cleanSecretEnv(process.env.GOOGLE_CLIENT_ID),
+  googleClientSecret: cleanSecretEnv(process.env.GOOGLE_CLIENT_SECRET),
+  googleRedirectUri: cleanSecretEnv(process.env.GOOGLE_REDIRECT_URI).replace(/\/+$/, ''),
+  googleBooksApiKey: cleanSecretEnv(process.env.GOOGLE_BOOKS_API_KEY),
+  aiGatewayApiKey: cleanSecretEnv(process.env.AI_GATEWAY_API_KEY),
+  wishlistLlmModel: cleanSecretEnv(process.env.WISHLIST_LLM_MODEL) || 'google/gemini-3-flash',
 };
 
 export function assertServerEnv(): void {

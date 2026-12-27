@@ -85,6 +85,33 @@ describe('Book Wishlist API & LLM Search', () => {
     if (origOidc !== undefined) process.env.VERCEL_OIDC_TOKEN = origOidc;
   });
 
+  it('distinguishes invalid API key, missing credentials, and model errors with diagnostics', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const agent = await registerAgent();
+
+    generateTextMock.mockRejectedValueOnce(
+      new Error('AI Gateway authentication failed: Invalid API key or token.')
+    );
+    const invalidKeyRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(invalidKeyRes.status).toBe(503);
+    expect(invalidKeyRes.body.error.code).toBe('LLM_NOT_CONFIGURED');
+    expect(invalidKeyRes.body.error.message).toMatch(/rejected by Vercel AI Gateway/i);
+
+    generateTextMock.mockRejectedValueOnce(
+      new Error('AI Gateway authentication failed: No authentication provided.')
+    );
+    const noAuthRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(noAuthRes.status).toBe(503);
+    expect(noAuthRes.body.error.message).toMatch(/No AI Gateway credentials reached the backend/i);
+
+    const modelErr = Object.assign(new Error('Model not found'), { name: 'GatewayModelNotFoundError' });
+    generateTextMock.mockRejectedValueOnce(modelErr);
+    const modelRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(modelRes.status).toBe(502);
+    expect(modelRes.body.error.code).toBe('LLM_SEARCH_FAILED');
+    expect(errorSpy).toHaveBeenCalledTimes(3);
+  });
+
   it('searches books strictly via LLM, keeps wishlist isolated from collection, moves cleanly, and supports deletes', async () => {
     const agent = await registerAgent();
 

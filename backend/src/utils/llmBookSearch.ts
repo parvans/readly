@@ -1,4 +1,4 @@
-import { generateText, Output } from 'ai';
+import { createGateway, generateText, Output } from 'ai';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { AppError } from './errors.js';
@@ -45,6 +45,76 @@ function hasGatewayAuth(): boolean {
   );
 }
 
+function resolveWishlistModel() {
+  if (env.aiGatewayApiKey) {
+    const gatewayProvider = createGateway({ apiKey: env.aiGatewayApiKey });
+    return gatewayProvider(env.wishlistLlmModel);
+  }
+  return env.wishlistLlmModel;
+}
+
+function mapLlmError(err: unknown): AppError {
+  const errObj = err as { name?: string; message?: string; statusCode?: number; type?: string };
+  const name = errObj?.name ?? 'Error';
+  const msg = errObj?.message ?? '';
+
+  console.error('Wishlist LLM search failed:', {
+    name,
+    type: errObj?.type,
+    statusCode: errObj?.statusCode,
+    message: msg,
+    model: env.wishlistLlmModel,
+    hasApiKey: Boolean(env.aiGatewayApiKey),
+    hasVercelOidcEnv: Boolean(process.env.VERCEL_OIDC_TOKEN),
+  });
+
+  if (/Invalid API key or token/i.test(msg)) {
+    return new AppError(
+      503,
+      'LLM_NOT_CONFIGURED',
+      'AI_GATEWAY_API_KEY was rejected by Vercel AI Gateway. Ensure you set a Vercel AI Gateway key on your backend project (not a raw Gemini/OpenAI key).'
+    );
+  }
+
+  if (/Invalid OIDC token/i.test(msg)) {
+    return new AppError(
+      503,
+      'LLM_NOT_CONFIGURED',
+      'Vercel AI Gateway OIDC token was rejected. Verify OIDC is enabled or set a valid AI_GATEWAY_API_KEY on your backend project.'
+    );
+  }
+
+  if (/No authentication provided|LoadAPIKeyError/i.test(msg)) {
+    return new AppError(
+      503,
+      'LLM_NOT_CONFIGURED',
+      'No AI Gateway credentials reached the backend. Set AI_GATEWAY_API_KEY in your backend Vercel project environment variables and redeploy.'
+    );
+  }
+
+  if (errObj?.name === 'GatewayModelNotFoundError' || /model not found/i.test(msg)) {
+    return new AppError(
+      502,
+      'LLM_SEARCH_FAILED',
+      `Configured AI model "${env.wishlistLlmModel}" was not found on Vercel AI Gateway.`
+    );
+  }
+
+  if (errObj?.statusCode === 402 || /credit|insufficient|balance|payment/i.test(msg)) {
+    return new AppError(
+      502,
+      'LLM_SEARCH_FAILED',
+      'Vercel AI Gateway account has insufficient credits or billing is required.'
+    );
+  }
+
+  return new AppError(
+    502,
+    'LLM_SEARCH_FAILED',
+    'AI book search could not complete right now. Check backend logs for details.'
+  );
+}
+
 /**
  * Search for published books and retrieve book metadata strictly using an LLM via AI SDK.
  */
@@ -54,13 +124,13 @@ export async function searchBooksWithLlm(rawQuery: string): Promise<LlmBookCandi
     throw new AppError(
       503,
       'LLM_NOT_CONFIGURED',
-      'AI book search is not configured. Set AI_GATEWAY_API_KEY (or deploy on Vercel with OIDC enabled).'
+      'AI book search is not configured. Set AI_GATEWAY_API_KEY on the backend project (or enable Vercel OIDC).'
     );
   }
 
   try {
     const { output } = await generateText({
-      model: env.wishlistLlmModel,
+      model: resolveWishlistModel(),
       output: Output.object({
         schema: llmBookSearchOutputSchema,
       }),
@@ -112,18 +182,6 @@ export async function searchBooksWithLlm(rawQuery: string): Promise<LlmBookCandi
     return results;
   } catch (err) {
     if (err instanceof AppError) throw err;
-    const msg = err instanceof Error ? err.message : '';
-    if (/AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN|unauthenticated|api key/i.test(msg)) {
-      throw new AppError(
-        503,
-        'LLM_NOT_CONFIGURED',
-        'AI book search authentication failed. Verify AI_GATEWAY_API_KEY or Vercel AI Gateway OIDC.'
-      );
-    }
-    throw new AppError(
-      502,
-      'LLM_SEARCH_FAILED',
-      'AI book search could not complete right now. Please try again.'
-    );
+    throw mapLlmError(err);
   }
 }
