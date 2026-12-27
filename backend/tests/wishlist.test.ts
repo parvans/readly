@@ -112,6 +112,72 @@ describe('Book Wishlist API & LLM Search', () => {
     expect(errorSpy).toHaveBeenCalledTimes(3);
   });
 
+  it('maps production GatewayError unauthenticated wrapper and other Gateway errors accurately', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const agent = await registerAgent('wishlist-diag@example.com');
+
+    const origModel = env.wishlistLlmModel;
+    try {
+      env.wishlistLlmModel = 'gemini-3-flash';
+      const missingPrefixRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+      expect(missingPrefixRes.status).toBe(502);
+      expect(missingPrefixRes.body.error.message).toMatch(/provider\/model/i);
+    } finally {
+      env.wishlistLlmModel = origModel;
+    }
+
+    const prodWrappedAuthErr = Object.assign(
+      new Error(
+        'Unauthenticated. Configure AI_GATEWAY_API_KEY or use a provider module. Learn more: https://ai-sdk.dev/unauthenticated-ai-gateway'
+      ),
+      { name: 'GatewayError' }
+    );
+    generateTextMock.mockRejectedValueOnce(prodWrappedAuthErr);
+    const prodAuthRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(prodAuthRes.status).toBe(503);
+    expect(prodAuthRes.body.error.code).toBe('LLM_NOT_CONFIGURED');
+    expect(prodAuthRes.body.error.message).toMatch(/AI_GATEWAY_API_KEY is set on the backend/i);
+
+    env.aiGatewayApiKey = 'AIzaSyFakeGoogleKeyExample12345';
+    generateTextMock.mockRejectedValueOnce(prodWrappedAuthErr);
+    const googleKeyRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(googleKeyRes.status).toBe(503);
+    expect(googleKeyRes.body.error.code).toBe('LLM_NOT_CONFIGURED');
+    expect(googleKeyRes.body.error.message).toMatch(/Google Gemini API key/i);
+    env.aiGatewayApiKey = 'test-gateway-key';
+
+    const verificationErr = Object.assign(
+      new Error('AI Gateway requires a valid payment method to unlock free credits'),
+      { name: 'GatewayInternalServerError', statusCode: 403, type: 'customer_verification_required' }
+    );
+    generateTextMock.mockRejectedValueOnce(verificationErr);
+    const verifyRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(verifyRes.status).toBe(502);
+    expect(verifyRes.body.error.code).toBe('LLM_SEARCH_FAILED');
+    expect(verifyRes.body.error.message).toMatch(/team verification/i);
+
+    const retryWrappedRateLimit = Object.assign(new Error('Failed after 3 attempts.'), {
+      name: 'AI_RetryError',
+      lastError: Object.assign(new Error('Rate limit exceeded'), {
+        name: 'GatewayRateLimitError',
+        statusCode: 429,
+      }),
+    });
+    generateTextMock.mockRejectedValueOnce(retryWrappedRateLimit);
+    const rateRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(rateRes.status).toBe(502);
+    expect(rateRes.body.error.message).toMatch(/429/);
+
+    const unknownProviderErr = Object.assign(new Error('Provider rejected JSON schema mode'), {
+      name: 'GatewayInvalidRequestError',
+      statusCode: 400,
+    });
+    generateTextMock.mockRejectedValueOnce(unknownProviderErr);
+    const badReqRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(badReqRes.status).toBe(502);
+    expect(badReqRes.body.error.message).toMatch(/Provider rejected JSON schema mode/);
+  });
+
   it('searches books strictly via LLM, keeps wishlist isolated from collection, moves cleanly, and supports deletes', async () => {
     const agent = await registerAgent();
 
