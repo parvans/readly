@@ -1,4 +1,5 @@
-import { createGateway, generateText, Output } from 'ai';
+import { createGoogleGenerativeAI, google } from '@ai-sdk/google';
+import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { AppError } from './errors.js';
@@ -39,92 +40,167 @@ const llmBookSearchOutputSchema = z.object({
     .max(6),
 });
 
-function hasGatewayAuth(): boolean {
+function hasGoogleAiAuth(): boolean {
   return Boolean(
-    env.aiGatewayApiKey || process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL === '1'
+    env.googleGenerativeAiApiKey || process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()
   );
 }
 
+function resolveModelId(): string {
+  const stripped = (env.wishlistLlmModel || 'gemini-3-flash').trim().replace(/^google\//i, '');
+  return stripped || 'gemini-3-flash';
+}
+
 function resolveWishlistModel() {
-  if (env.aiGatewayApiKey) {
-    const gatewayProvider = createGateway({ apiKey: env.aiGatewayApiKey });
-    return gatewayProvider(env.wishlistLlmModel);
+  const modelId = resolveModelId();
+  const rawEnvKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY ?? '';
+  if (env.googleGenerativeAiApiKey && env.googleGenerativeAiApiKey !== rawEnvKey) {
+    const provider = createGoogleGenerativeAI({ apiKey: env.googleGenerativeAiApiKey });
+    return provider(modelId);
   }
-  return env.wishlistLlmModel;
+  return google(modelId);
+}
+
+interface RawLlmErrorLike {
+  name?: string;
+  message?: string;
+  statusCode?: number;
+  responseBody?: unknown;
+  lastError?: unknown;
+  cause?: unknown;
+}
+
+function sanitizeProviderDetail(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, 'AIza[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 240);
+}
+
+function extractResponseSummary(responseBody: unknown): string {
+  if (!responseBody) return '';
+  if (typeof responseBody === 'string') {
+    try {
+      const parsed = JSON.parse(responseBody) as {
+        error?: { status?: unknown; message?: unknown };
+        message?: unknown;
+      };
+      const parts = [parsed.error?.status, parsed.error?.message, parsed.message].filter(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0
+      );
+      if (parts.length > 0) return sanitizeProviderDetail(parts.join(': '));
+    } catch {
+      return sanitizeProviderDetail(responseBody);
+    }
+  }
+  return '';
 }
 
 function mapLlmError(err: unknown): AppError {
-  const errObj = err as { name?: string; message?: string; statusCode?: number; type?: string };
-  const name = errObj?.name ?? 'Error';
-  const msg = errObj?.message ?? '';
+  const top = (err ?? {}) as RawLlmErrorLike;
+  const inner = (top.lastError ?? top) as RawLlmErrorLike;
+  const cause = (inner.cause ?? top.cause) as RawLlmErrorLike | undefined;
+
+  const name = inner.name ?? top.name ?? 'Error';
+  const statusCode = inner.statusCode ?? top.statusCode ?? cause?.statusCode;
+  const responseSummary =
+    extractResponseSummary(inner.responseBody) || extractResponseSummary(top.responseBody);
+  const baseMsg = inner.message || top.message || '';
+  const causeMsg = typeof cause?.message === 'string' ? cause.message : '';
+  const combinedMsg = [baseMsg, causeMsg, responseSummary].filter(Boolean).join(' | ');
+  const modelId = resolveModelId();
 
   console.error('Wishlist LLM search failed:', {
     name,
-    type: errObj?.type,
-    statusCode: errObj?.statusCode,
-    message: msg,
-    model: env.wishlistLlmModel,
-    hasApiKey: Boolean(env.aiGatewayApiKey),
-    hasVercelOidcEnv: Boolean(process.env.VERCEL_OIDC_TOKEN),
+    statusCode,
+    message: sanitizeProviderDetail(baseMsg),
+    causeMessage: causeMsg ? sanitizeProviderDetail(causeMsg) : undefined,
+    responseSummary: responseSummary || undefined,
+    model: modelId,
+    hasGoogleApiKey: hasGoogleAiAuth(),
   });
 
-  if (/Invalid API key or token/i.test(msg)) {
+  if (
+    name === 'LoadAPIKeyError' ||
+    name === 'AI_LoadAPIKeyError' ||
+    statusCode === 401 ||
+    /API_KEY_INVALID|API key not valid|API key is missing|invalid api key|unauthenticated/i.test(
+      combinedMsg
+    )
+  ) {
     return new AppError(
       503,
       'LLM_NOT_CONFIGURED',
-      'AI_GATEWAY_API_KEY was rejected by Vercel AI Gateway. Ensure you set a Vercel AI Gateway key on your backend project (not a raw Gemini/OpenAI key).'
+      'GOOGLE_GENERATIVE_AI_API_KEY is missing or rejected by Google Generative AI. Verify the key in your backend environment variables.'
     );
   }
 
-  if (/Invalid OIDC token/i.test(msg)) {
-    return new AppError(
-      503,
-      'LLM_NOT_CONFIGURED',
-      'Vercel AI Gateway OIDC token was rejected. Verify OIDC is enabled or set a valid AI_GATEWAY_API_KEY on your backend project.'
-    );
-  }
-
-  if (/No authentication provided|LoadAPIKeyError/i.test(msg)) {
-    return new AppError(
-      503,
-      'LLM_NOT_CONFIGURED',
-      'No AI Gateway credentials reached the backend. Set AI_GATEWAY_API_KEY in your backend Vercel project environment variables and redeploy.'
-    );
-  }
-
-  if (errObj?.name === 'GatewayModelNotFoundError' || /model not found/i.test(msg)) {
+  if (
+    statusCode === 404 ||
+    /models\/.+ is not found|model not found|not supported for generateContent/i.test(combinedMsg)
+  ) {
     return new AppError(
       502,
       'LLM_SEARCH_FAILED',
-      `Configured AI model "${env.wishlistLlmModel}" was not found on Vercel AI Gateway.`
+      `Configured Google Gemini model "${modelId}" was not found or is unsupported. Try gemini-3-flash or gemini-2.5-flash.`
     );
   }
 
-  if (errObj?.statusCode === 402 || /credit|insufficient|balance|payment/i.test(msg)) {
+  if (statusCode === 403 || /PERMISSION_DENIED|forbidden|billing/i.test(combinedMsg)) {
     return new AppError(
       502,
       'LLM_SEARCH_FAILED',
-      'Vercel AI Gateway account has insufficient credits or billing is required.'
+      `Google Generative AI denied access (403): ${sanitizeProviderDetail(responseSummary || baseMsg || 'permission denied')}`
     );
   }
 
+  if (statusCode === 429 || /RESOURCE_EXHAUSTED|quota|rate limit/i.test(combinedMsg)) {
+    return new AppError(
+      502,
+      'LLM_SEARCH_FAILED',
+      'Google Generative AI rate limit or quota exceeded (429). Please retry shortly.'
+    );
+  }
+
+  if (statusCode === 400 || /INVALID_ARGUMENT/i.test(combinedMsg)) {
+    return new AppError(
+      502,
+      'LLM_SEARCH_FAILED',
+      `Google Generative AI rejected the request (400): ${sanitizeProviderDetail(responseSummary || baseMsg || 'invalid argument')}`
+    );
+  }
+
+  if (/NoObjectGeneratedError/i.test(name)) {
+    return new AppError(
+      502,
+      'LLM_SEARCH_FAILED',
+      `Model "${modelId}" returned a response that did not match the expected book schema.`
+    );
+  }
+
+  const fallbackDetail = sanitizeProviderDetail(responseSummary || baseMsg || causeMsg);
+  const statusTag = statusCode ? ` (${statusCode})` : '';
   return new AppError(
     502,
     'LLM_SEARCH_FAILED',
-    'AI book search could not complete right now. Check backend logs for details.'
+    fallbackDetail
+      ? `AI book search failed [${name}${statusTag}]: ${fallbackDetail}`
+      : 'AI book search could not complete right now. Check backend logs for details.'
   );
 }
 
 /**
- * Search for published books and retrieve book metadata strictly using an LLM via AI SDK.
+ * Search for published books and retrieve book metadata strictly using Google Gemini via AI SDK.
  */
 export async function searchBooksWithLlm(rawQuery: string): Promise<LlmBookCandidate[]> {
   const query = rawQuery.trim();
-  if (!hasGatewayAuth()) {
+  if (!hasGoogleAiAuth()) {
     throw new AppError(
       503,
       'LLM_NOT_CONFIGURED',
-      'AI book search is not configured. Set AI_GATEWAY_API_KEY on the backend project (or enable Vercel OIDC).'
+      'AI book search is not configured. Set GOOGLE_GENERATIVE_AI_API_KEY on the backend project.'
     );
   }
 

@@ -53,7 +53,8 @@ beforeEach(async () => {
     WishlistItem.deleteMany({}),
   ]);
   generateTextMock.mockReset();
-  env.aiGatewayApiKey = 'test-gateway-key';
+  env.googleGenerativeAiApiKey = 'test-google-ai-key';
+  env.wishlistLlmModel = 'gemini-3-flash';
 });
 
 afterEach(() => {
@@ -72,43 +73,65 @@ describe('Book Wishlist API & LLM Search', () => {
     await request(app).post('/api/wishlist/search').send({ query: 'Dune' }).expect(401);
   });
 
-  it('returns 503 when AI Gateway credentials are not configured', async () => {
-    env.aiGatewayApiKey = '';
-    const origOidc = process.env.VERCEL_OIDC_TOKEN;
-    delete process.env.VERCEL_OIDC_TOKEN;
+  it('returns 503 when GOOGLE_GENERATIVE_AI_API_KEY is not configured', async () => {
+    env.googleGenerativeAiApiKey = '';
+    const origKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
 
     const agent = await registerAgent();
     const res = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
     expect(res.status).toBe(503);
     expect(res.body.error.code).toBe('LLM_NOT_CONFIGURED');
+    expect(res.body.error.message).toMatch(/GOOGLE_GENERATIVE_AI_API_KEY/i);
 
-    if (origOidc !== undefined) process.env.VERCEL_OIDC_TOKEN = origOidc;
+    if (origKey !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = origKey;
   });
 
-  it('distinguishes invalid API key, missing credentials, and model errors with diagnostics', async () => {
+  it('strips leftover google/ model prefix and distinguishes auth, model, quota, and retry-wrapped errors', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const agent = await registerAgent();
 
+    env.wishlistLlmModel = 'google/gemini-3-flash';
+    generateTextMock.mockResolvedValueOnce({ output: { books: [] } });
+    await agent.post('/api/wishlist/search').send({ query: 'Dune' }).expect(200);
+    const passedModel = generateTextMock.mock.calls[0]?.[0]?.model as { modelId?: string };
+    expect(passedModel?.modelId).toBe('gemini-3-flash');
+    env.wishlistLlmModel = 'gemini-3-flash';
+
     generateTextMock.mockRejectedValueOnce(
-      new Error('AI Gateway authentication failed: Invalid API key or token.')
+      Object.assign(new Error('API key not valid. Please pass a valid API key.'), {
+        name: 'AI_APICallError',
+        statusCode: 400,
+      })
     );
     const invalidKeyRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
     expect(invalidKeyRes.status).toBe(503);
     expect(invalidKeyRes.body.error.code).toBe('LLM_NOT_CONFIGURED');
-    expect(invalidKeyRes.body.error.message).toMatch(/rejected by Vercel AI Gateway/i);
+    expect(invalidKeyRes.body.error.message).toMatch(/GOOGLE_GENERATIVE_AI_API_KEY/i);
 
     generateTextMock.mockRejectedValueOnce(
-      new Error('AI Gateway authentication failed: No authentication provided.')
+      Object.assign(new Error('models/gemini-3-flash is not found for API version v1beta'), {
+        name: 'AI_APICallError',
+        statusCode: 404,
+      })
     );
-    const noAuthRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
-    expect(noAuthRes.status).toBe(503);
-    expect(noAuthRes.body.error.message).toMatch(/No AI Gateway credentials reached the backend/i);
-
-    const modelErr = Object.assign(new Error('Model not found'), { name: 'GatewayModelNotFoundError' });
-    generateTextMock.mockRejectedValueOnce(modelErr);
     const modelRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
     expect(modelRes.status).toBe(502);
     expect(modelRes.body.error.code).toBe('LLM_SEARCH_FAILED');
+    expect(modelRes.body.error.message).toMatch(/gemini-3-flash/i);
+
+    const retryWrappedQuota = Object.assign(new Error('Failed after 3 attempts.'), {
+      name: 'AI_RetryError',
+      lastError: Object.assign(new Error('Quota exceeded for quota metric'), {
+        name: 'AI_APICallError',
+        statusCode: 429,
+      }),
+    });
+    generateTextMock.mockRejectedValueOnce(retryWrappedQuota);
+    const quotaRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    expect(quotaRes.status).toBe(502);
+    expect(quotaRes.body.error.message).toMatch(/rate limit|quota/i);
+
     expect(errorSpy).toHaveBeenCalledTimes(3);
   });
 
