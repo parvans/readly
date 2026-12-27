@@ -9,6 +9,8 @@ import type {
   Loan,
   ReadingState,
   Shelf,
+  WishlistItem,
+  WishlistSearchCandidate,
 } from '@/types';
 
 export class ApiError extends Error {
@@ -191,5 +193,46 @@ export const loansApi = {
     apiFetch<{ loan: Loan }>(`/api/loans/${id}/return`, {
       method: 'POST',
       body: JSON.stringify(returnedDate ? { returnedDate } : {}),
+    }),
+};
+
+export interface WishlistCreatePayload {
+  title: string;
+  author: string;
+  isbn?: string;
+  totalPages?: number;
+  summary?: string;
+  notes?: string;
+  publicationYear?: number | null;
+}
+
+export const wishlistApi = {
+  search: (query: string) =>
+    apiFetch<{ results: WishlistSearchCandidate[] }>('/api/wishlist/search', {
+      method: 'POST',
+      body: JSON.stringify({ query }),
+    }),
+  list: (q?: string) => {
+    const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
+    return apiFetch<{ items: WishlistItem[] }>(`/api/wishlist${qs}`);
+  },
+  create: (payload: WishlistCreatePayload) =>
+    apiFetch<{ item: WishlistItem }>('/api/wishlist', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (id: string, notes: string) =>
+    apiFetch<{ item: WishlistItem }>(`/api/wishlist/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ notes }),
+    }),
+  delete: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/wishlist/${id}`, {
+      method: 'DELETE',
+    }),
+  moveToLibrary: (id: string, payload: BookPayload) =>
+    apiFetch<{ book: Book; removedWishlistId: string }>(`/api/wishlist/${id}/move-to-library`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 };

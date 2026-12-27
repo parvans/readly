@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Loader2, Plus, ScanBarcode, Search, X } from 'lucide-react';
 import { IsbnCameraScanner } from '@/components/IsbnCameraScanner';
-import { ApiError, booksApi, categoriesApi, shelvesApi } from '@/lib/api';
-import type { Book, Category, Shelf } from '@/types';
+import { ApiError, booksApi, categoriesApi, shelvesApi, wishlistApi } from '@/lib/api';
+import type { Book, Category, Shelf, WishlistItem } from '@/types';
 
 interface BookFormModalProps {
   open: boolean;
@@ -16,6 +16,7 @@ interface BookFormModalProps {
   onCategoryCreated: (category: Category) => void;
   onShelfCreated: (shelf: Shelf) => void;
   initialBook?: Book | null;
+  wishlistItem?: WishlistItem | null;
   startInScanMode?: boolean;
 }
 
@@ -34,9 +35,11 @@ export function BookFormModal({
   onCategoryCreated,
   onShelfCreated,
   initialBook,
+  wishlistItem = null,
   startInScanMode = false,
 }: BookFormModalProps) {
   const isEdit = Boolean(initialBook);
+  const isFromWishlist = Boolean(!isEdit && wishlistItem);
 
   const [title, setTitle] = useState(initialBook?.title ?? '');
   const [author, setAuthor] = useState(initialBook?.author ?? '');
@@ -78,10 +81,19 @@ export function BookFormModal({
       setScannerOpen(false);
       return;
     }
-    setTitle(initialBook?.title ?? '');
-    setAuthor(initialBook?.author ?? '');
-    setIsbn(initialBook?.isbn ?? '');
-    setTotalPages(initialBook ? String(initialBook.totalPages) : '');
+    const sourceTitle = initialBook?.title ?? wishlistItem?.title ?? '';
+    const sourceAuthor = initialBook?.author ?? wishlistItem?.author ?? '';
+    const sourceIsbn = initialBook?.isbn ?? wishlistItem?.isbn ?? '';
+    const sourcePages = initialBook
+      ? String(initialBook.totalPages)
+      : wishlistItem
+      ? String(wishlistItem.totalPages)
+      : '';
+
+    setTitle(sourceTitle);
+    setAuthor(sourceAuthor);
+    setIsbn(sourceIsbn);
+    setTotalPages(sourcePages);
     setCurrentPage(initialBook ? String(initialBook.currentPage) : '0');
     setIsCompleted(
       Boolean(
@@ -97,13 +109,13 @@ export function BookFormModal({
     setNewCatName('');
     setShowNewShelf(false);
     setNewShelfLabel('');
-    setScannerOpen(Boolean(startInScanMode && !initialBook));
+    setScannerOpen(Boolean(startInScanMode && !initialBook && !wishlistItem));
     setLookingUp(false);
     setLookupNotice('');
     setDuplicateBook(null);
     setError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialBook, startInScanMode]);
+  }, [open, initialBook, wishlistItem, startInScanMode]);
 
   useEffect(() => {
     if (open && !categoryId && categories.length > 0) {
@@ -248,6 +260,8 @@ export function BookFormModal({
       const res =
         isEdit && initialBook
           ? await booksApi.update(initialBook.id, payload)
+          : wishlistItem
+          ? await wishlistApi.moveToLibrary(wishlistItem.id, payload)
           : await booksApi.create(payload);
       onSaved(res.book);
       onClose();
@@ -277,7 +291,11 @@ export function BookFormModal({
             id="book-form-title"
             className="font-display text-xl font-medium text-[var(--ink-primary)]"
           >
-            {isEdit ? 'Edit Book' : 'Add Book to Library'}
+            {isEdit
+              ? 'Edit Book'
+              : isFromWishlist
+              ? 'Add from Wishlist to Library'
+              : 'Add Book to Library'}
           </h2>
           <button
             type="button"
@@ -291,7 +309,7 @@ export function BookFormModal({
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-          {!isEdit && (
+          {!isEdit && !isFromWishlist && (
             <div className="rounded-xl border border-[var(--paper-border)] bg-[var(--paper-bg)] p-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -320,6 +338,13 @@ export function BookFormModal({
                   />
                 </div>
               )}
+            </div>
+          )}
+
+          {isFromWishlist && (
+            <div className="rounded-xl border border-[var(--accent)]/25 bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs text-[var(--accent)]">
+              Choose a Category and Physical Shelf below. Saving will add this book to your
+              personal library and remove it from your wishlist.
             </div>
           )}
 

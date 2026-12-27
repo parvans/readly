@@ -14,11 +14,11 @@ import { serializeBook, deriveBookProgress } from '../utils/bookProgress.js';
 import { AppError } from '../utils/errors.js';
 import { lookupBookMetadataByIsbn, normalizeIsbn } from '../utils/isbnLookup.js';
 
-function escapeRegex(value: string): string {
+export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-async function verifyCategoryAndShelf(
+export async function verifyCategoryAndShelf(
   userId: string,
   categoryId?: string,
   shelfId?: string
@@ -186,8 +186,19 @@ export async function listBooks(req: Request, res: Response): Promise<void> {
   });
 }
 
-export async function createBook(req: Request, res: Response): Promise<void> {
-  const parsed = createBookSchema.parse(req.body);
+export interface CreatePersonalBookInput {
+  title: string;
+  author: string;
+  isbn: string;
+  totalPages: number;
+  currentPage: number;
+  coverImageUrl: string;
+  categoryId: string;
+  shelfId: string;
+}
+
+/** Validate progress bounds & category/shelf ownership, then create a personal Book document. */
+export async function createPersonalBookRecord(userId: string, parsed: CreatePersonalBookInput) {
   if (parsed.currentPage > parsed.totalPages) {
     throw new AppError(
       400,
@@ -197,7 +208,7 @@ export async function createBook(req: Request, res: Response): Promise<void> {
   }
 
   const { categoryName, shelfLabel } = await verifyCategoryAndShelf(
-    req.user!.id,
+    userId,
     parsed.categoryId,
     parsed.shelfId
   );
@@ -206,7 +217,7 @@ export async function createBook(req: Request, res: Response): Promise<void> {
   const initialStatus = readingState === 'IN_PROGRESS' ? 'READING' : 'AVAILABLE';
 
   const book = await Book.create({
-    userId: req.user!.id,
+    userId,
     title: parsed.title,
     author: parsed.author,
     isbn: parsed.isbn,
@@ -218,9 +229,13 @@ export async function createBook(req: Request, res: Response): Promise<void> {
     status: initialStatus,
   });
 
-  res.status(201).json({
-    book: serializeBook(book, categoryName, shelfLabel),
-  });
+  return serializeBook(book, categoryName, shelfLabel);
+}
+
+export async function createBook(req: Request, res: Response): Promise<void> {
+  const parsed = createBookSchema.parse(req.body);
+  const book = await createPersonalBookRecord(req.user!.id, parsed);
+  res.status(201).json({ book });
 }
 
 export async function getBook(req: Request, res: Response): Promise<void> {

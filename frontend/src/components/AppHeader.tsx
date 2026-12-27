@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, Layers, ArrowLeftRight, LogOut } from 'lucide-react';
+import { ArrowLeftRight, BookmarkPlus, BookOpen, Layers, LogOut } from 'lucide-react';
 import { ReadlyLogo } from '@/components/ReadlyLogo';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -11,6 +11,7 @@ const navItems = [
   { href: '/dashboard', label: 'Library', icon: BookOpen },
   { href: '/shelves', label: 'Shelves & Categories', icon: Layers },
   { href: '/loans', label: 'Loans', icon: ArrowLeftRight },
+  { href: '/wishlist', label: 'Wishlist', icon: BookmarkPlus },
 ];
 
 export function AppHeader() {

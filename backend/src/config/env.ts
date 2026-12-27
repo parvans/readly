@@ -32,6 +32,8 @@ export const env = {
   googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
   googleRedirectUri: (process.env.GOOGLE_REDIRECT_URI ?? '').trim().replace(/\/+$/, ''),
   googleBooksApiKey: (process.env.GOOGLE_BOOKS_API_KEY ?? '').trim(),
+  aiGatewayApiKey: (process.env.AI_GATEWAY_API_KEY ?? '').trim(),
+  wishlistLlmModel: (process.env.WISHLIST_LLM_MODEL ?? 'google/gemini-3-flash').trim(),
 };
 
 export function assertServerEnv(): void {

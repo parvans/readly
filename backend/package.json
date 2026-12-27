@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "ai": "^7.1.21",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

@@ -9,6 +9,7 @@ import bookRoutes from './routes/books.route.js';
 import categoryRoutes from './routes/categories.route.js';
 import loanRoutes from './routes/loans.route.js';
 import shelfRoutes from './routes/shelves.route.js';
+import wishlistRoutes from './routes/wishlist.route.js';
 
 type HelmetFactory = () => express.RequestHandler;
 
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api/shelves', shelfRoutes);
   app.use('/api/books', bookRoutes);
   app.use('/api/loans', loanRoutes);
+  app.use('/api/wishlist', wishlistRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({

@@ -91,3 +91,27 @@ export interface Loan {
   isOverdue?: boolean;
   createdAt: string;
 }
+
+export interface WishlistSearchCandidate {
+  title: string;
+  author: string;
+  isbn: string;
+  totalPages: number;
+  publicationYear: number | null;
+  summary: string;
+  alreadyInLibrary: boolean;
+  alreadyInWishlist: boolean;
+}
+
+export interface WishlistItem {
+  id: string;
+  title: string;
+  author: string;
+  isbn: string;
+  totalPages: number;
+  summary: string;
+  notes: string;
+  publicationYear: number | null;
+  createdAt: string;
+  updatedAt: string;
+}

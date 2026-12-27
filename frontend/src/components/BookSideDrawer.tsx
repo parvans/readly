@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Trash2, X } from 'lucide-react';
 import { ApiError, booksApi, loansApi } from '@/lib/api';
 import { BOOK_STATUS_META } from '@/lib/bookStatus';
 import type { Book, Loan } from '@/types';
@@ -22,6 +22,8 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
   const [loading, setLoading] = useState(false);
   const [returningLoan, setReturningLoan] = useState(false);
   const [lendOpen, setLendOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
@@ -36,6 +38,7 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
     setLoading(true);
     setError('');
     setFeedback('');
+    setConfirmDelete(false);
 
     booksApi
       .get(bookId)
@@ -103,6 +106,22 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
       setError(err instanceof ApiError ? err.message : 'Could not mark returned');
     } finally {
       setReturningLoan(false);
+    }
+  };
+
+  const handleDeleteBook = async () => {
+    if (!book) return;
+    setError('');
+    setDeleting(true);
+    try {
+      await booksApi.delete(book.id);
+      onUpdated();
+      onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not delete book');
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -266,15 +285,57 @@ export function BookSideDrawer({ bookId, onClose, onUpdated }: BookSideDrawerPro
         </div>
 
         {book && (
-          <div className="border-t border-[var(--paper-border)] px-5 py-3.5">
-            <Link
-              href={`/books/${book.id}`}
-              onClick={onClose}
-              className="inline-flex w-full items-center justify-between rounded-xl border border-[var(--paper-border-strong)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
-            >
-              <span>Full Book Details & History</span>
-              <ArrowRight className="h-4 w-4 text-[var(--accent)]" />
-            </Link>
+          <div className="space-y-2.5 border-t border-[var(--paper-border)] px-5 py-3.5">
+            {confirmDelete ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-3.5 py-2">
+                <span className="text-xs font-medium text-[var(--danger)]">
+                  Delete from library?
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => void handleDeleteBook()}
+                    className="rounded-lg bg-[var(--danger)] px-2.5 py-1 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    {deleting ? 'Deleting…' : 'Confirm Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => setConfirmDelete(false)}
+                    className="rounded-lg border border-[var(--paper-border)] bg-[var(--paper-surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex items-center gap-2">
+              <Link
+                href={`/books/${book.id}`}
+                onClick={onClose}
+                className="inline-flex flex-1 items-center justify-between rounded-xl border border-[var(--paper-border-strong)] bg-[var(--paper-bg)] px-4 py-2.5 text-sm font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent)]"
+              >
+                <span>Full Book Details & History</span>
+                <ArrowRight className="h-4 w-4 text-[var(--accent)]" />
+              </Link>
+              <button
+                type="button"
+                disabled={book.status === 'LENT_OUT' || deleting}
+                onClick={() => setConfirmDelete(true)}
+                aria-label="Delete book from collection"
+                title={
+                  book.status === 'LENT_OUT'
+                    ? 'Mark this book returned before deleting'
+                    : 'Delete book from library'
+                }
+                className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[var(--danger)]/35 bg-[var(--paper-bg)] p-2.5 text-[var(--danger)] transition hover:bg-[var(--danger-soft)] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         )}
       </div>
