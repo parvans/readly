@@ -37,7 +37,7 @@ export const env = {
   googleRedirectUri: cleanSecretEnv(process.env.GOOGLE_REDIRECT_URI).replace(/\/+$/, ''),
   googleBooksApiKey: cleanSecretEnv(process.env.GOOGLE_BOOKS_API_KEY),
   googleGenerativeAiApiKey: cleanSecretEnv(process.env.GOOGLE_GENERATIVE_AI_API_KEY),
-  wishlistLlmModel: cleanSecretEnv(process.env.WISHLIST_LLM_MODEL) || 'gemini-3-flash',
+  wishlistLlmModel: cleanSecretEnv(process.env.WISHLIST_LLM_MODEL) || 'gemini-3-flash-preview',
 };
 
 export function assertServerEnv(): void {

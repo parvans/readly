@@ -47,12 +47,12 @@ function hasGoogleAiAuth(): boolean {
 }
 
 function resolveModelId(): string {
-  const stripped = (env.wishlistLlmModel || 'gemini-3-flash').trim().replace(/^google\//i, '');
-  return stripped || 'gemini-3-flash';
+  const stripped = (env.wishlistLlmModel || 'gemini-3-flash-preview');
+  return stripped
 }
 
 function resolveWishlistModel() {
-  const modelId = resolveModelId();
+  const modelId:string = resolveModelId();
   const rawEnvKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY ?? '';
   if (env.googleGenerativeAiApiKey && env.googleGenerativeAiApiKey !== rawEnvKey) {
     const provider = createGoogleGenerativeAI({ apiKey: env.googleGenerativeAiApiKey });
