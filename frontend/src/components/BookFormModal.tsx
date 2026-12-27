@@ -102,7 +102,7 @@ export function BookFormModal({
           initialBook.currentPage >= initialBook.totalPages
       )
     );
-    setCoverImageUrl(initialBook?.coverImageUrl ?? '');
+    setCoverImageUrl(initialBook?.coverImageUrl ?? wishlistItem?.coverImageUrl ?? '');
     setCategoryId(initialBook?.categoryId ?? categories[0]?.id ?? '');
     setShelfId(initialBook?.shelfId ?? shelves[0]?.id ?? '');
     setShowNewCat(false);

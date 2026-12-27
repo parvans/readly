@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 interface BookCoverProps {
   title: string;
@@ -37,6 +37,10 @@ export function BookCover({
   const [imgError, setImgError] = useState(false);
   const edgeClass = size === 'lg' ? 'book-edge-lg' : 'book-edge';
 
+  useEffect(() => {
+    setImgError(false);
+  }, [coverImageUrl]);
+
   if (coverImageUrl && !imgError) {
     return (
       <div className={`relative shrink-0 overflow-hidden bg-[var(--paper-muted)] ${edgeClass} ${className}`}>
@@ -44,6 +48,11 @@ export function BookCover({
           src={coverImageUrl}
           alt={`Cover of ${title}`}
           onError={() => setImgError(true)}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth <= 1 && e.currentTarget.naturalHeight <= 1) {
+              setImgError(true);
+            }
+          }}
           className="h-full w-full object-cover"
         />
         <span

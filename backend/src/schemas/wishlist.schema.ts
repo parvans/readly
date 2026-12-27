@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createBookSchema } from './books.schema.js';
+import { createBookSchema, optionalUrlSchema } from './books.schema.js';
 
 export const searchWishlistSchema = z.object({
   query: z
@@ -20,6 +20,7 @@ export const createWishlistSchema = z.object({
     .max(50000)
     .optional()
     .default(250),
+  coverImageUrl: optionalUrlSchema.optional().default(''),
   summary: z.string().trim().max(500).optional().default(''),
   notes: z.string().trim().max(500).optional().default(''),
   publicationYear: z.number().int().min(1000).max(2100).nullable().optional().default(null),

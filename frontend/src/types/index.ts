@@ -98,6 +98,7 @@ export interface WishlistSearchCandidate {
   isbn: string;
   totalPages: number;
   publicationYear: number | null;
+  coverImageUrl: string;
   summary: string;
   alreadyInLibrary: boolean;
   alreadyInWishlist: boolean;
@@ -109,6 +110,7 @@ export interface WishlistItem {
   author: string;
   isbn: string;
   totalPages: number;
+  coverImageUrl: string;
   summary: string;
   notes: string;
   publicationYear: number | null;

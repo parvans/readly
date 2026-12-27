@@ -115,6 +115,7 @@ export default function WishlistPage() {
         author: candidate.author,
         isbn: candidate.isbn,
         totalPages: candidate.totalPages,
+        coverImageUrl: candidate.coverImageUrl,
         summary: candidate.summary,
         publicationYear: candidate.publicationYear,
       });
@@ -294,6 +295,7 @@ export default function WishlistPage() {
                           <BookCover
                             title={candidate.title}
                             author={candidate.author}
+                            coverImageUrl={candidate.coverImageUrl}
                             size="sm"
                             className="h-28 w-[74px]"
                           />
@@ -403,6 +405,7 @@ export default function WishlistPage() {
                         <BookCover
                           title={item.title}
                           author={item.author}
+                          coverImageUrl={item.coverImageUrl}
                           size="sm"
                           className="h-28 w-[74px]"
                         />

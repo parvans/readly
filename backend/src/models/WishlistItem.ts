@@ -6,6 +6,7 @@ export interface IWishlistItem extends Document {
   author: string;
   isbn: string;
   totalPages: number;
+  coverImageUrl: string;
   summary: string;
   notes: string;
   publicationYear: number | null;
@@ -48,6 +49,12 @@ const wishlistItemSchema = new Schema<IWishlistItem>(
         validator: Number.isInteger,
         message: 'totalPages must be an integer',
       },
+    },
+    coverImageUrl: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: '',
     },
     summary: {
       type: String,

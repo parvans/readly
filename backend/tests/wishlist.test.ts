@@ -152,6 +152,7 @@ describe('Book Wishlist API & LLM Search', () => {
             isbn: '978-1-63557-563-7',
             totalPages: 272,
             publicationYear: 2020,
+            coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
             summary: 'A mysterious labyrinthine house filled with statues and tides.',
           },
           {
@@ -160,6 +161,7 @@ describe('Book Wishlist API & LLM Search', () => {
             isbn: 'invalid-isbn-999',
             totalPages: 304,
             publicationYear: 1969,
+            coverImageUrl: 'ftp://invalid.example.com/cover.jpg',
             summary: 'An envoy visits the winter world of Gethen.',
           },
         ],
@@ -177,6 +179,7 @@ describe('Book Wishlist API & LLM Search', () => {
         isbn: '9781635575637',
         totalPages: 272,
         publicationYear: 2020,
+        coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
         summary: 'A mysterious labyrinthine house filled with statues and tides.',
         alreadyInLibrary: false,
         alreadyInWishlist: false,
@@ -187,6 +190,7 @@ describe('Book Wishlist API & LLM Search', () => {
         isbn: '',
         totalPages: 304,
         publicationYear: 1969,
+        coverImageUrl: '',
         summary: 'An envoy visits the winter world of Gethen.',
         alreadyInLibrary: false,
         alreadyInWishlist: false,
@@ -197,6 +201,9 @@ describe('Book Wishlist API & LLM Search', () => {
     const addRes = await agent.post('/api/wishlist').send(searchRes.body.results[0]).expect(201);
     const wishlistId = addRes.body.item.id as string;
     expect(addRes.body.item.title).toBe('Piranesi');
+    expect(addRes.body.item.coverImageUrl).toBe(
+      'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg'
+    );
 
     // Duplicate wishlist save blocked
     await agent.post('/api/wishlist').send(searchRes.body.results[0]).expect(409);
@@ -230,7 +237,7 @@ describe('Book Wishlist API & LLM Search', () => {
         isbn: '9781635575637',
         totalPages: 272,
         currentPage: 0,
-        coverImageUrl: '',
+        coverImageUrl: searchRes.body.results[0].coverImageUrl,
         categoryId,
         shelfId,
       })
@@ -238,6 +245,9 @@ describe('Book Wishlist API & LLM Search', () => {
 
     expect(moveRes.body.removedWishlistId).toBe(wishlistId);
     expect(moveRes.body.book.title).toBe('Piranesi');
+    expect(moveRes.body.book.coverImageUrl).toBe(
+      'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg'
+    );
     const createdBookId = moveRes.body.book.id as string;
 
     const wishlistAfterMove = await agent.get('/api/wishlist').expect(200);

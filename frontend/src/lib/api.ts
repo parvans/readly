@@ -201,6 +201,7 @@ export interface WishlistCreatePayload {
   author: string;
   isbn?: string;
   totalPages?: number;
+  coverImageUrl?: string;
   summary?: string;
   notes?: string;
   publicationYear?: number | null;

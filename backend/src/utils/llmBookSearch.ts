@@ -11,6 +11,7 @@ export interface LlmBookCandidate {
   isbn: string;
   totalPages: number;
   publicationYear: number | null;
+  coverImageUrl: string;
   summary: string;
 }
 
@@ -32,6 +33,11 @@ const llmBookSearchOutputSchema = z.object({
           .int()
           .nullable()
           .describe('Original or notable edition publication year, or null if uncertain'),
+        coverImageUrl: z
+          .string()
+          .describe(
+            'Direct public https:// URL for the official book cover image (for example https://covers.openlibrary.org/b/isbn/<ISBN>-L.jpg when a verified ISBN is known, or another direct cover image URL), or empty string "" if unavailable'
+          ),
         summary: z
           .string()
           .describe('Concise 1-2 sentence description explaining what the book is about'),
@@ -39,6 +45,20 @@ const llmBookSearchOutputSchema = z.object({
     )
     .max(6),
 });
+
+function sanitizeCoverImageUrl(rawUrl?: string): string {
+  const candidate = (rawUrl ?? '').trim();
+  if (!candidate || candidate.length > 1000) return '';
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === 'example.com' || host.endsWith('.example.com')) return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
 
 function hasGoogleAiAuth(): boolean {
   return Boolean(
@@ -214,6 +234,7 @@ export async function searchBooksWithLlm(rawQuery: string): Promise<LlmBookCandi
         'You are a knowledgeable literary catalog assistant helping a reader find real published physical books to buy and read.',
         'Return up to 5 real, well-matched books for the query (exact title/author/ISBN matches first, or top relevant titles if the query is a topic or mood).',
         'Do not invent non-existent books. Only include an ISBN if you are confident it belongs to that book; otherwise return an empty string "".',
+        'Include a direct public https:// coverImageUrl for the book cover (such as https://covers.openlibrary.org/b/isbn/<ISBN>-L.jpg when a verified ISBN is present, or another direct cover image URL you know), or an empty string "" if unavailable.',
         'Provide a realistic positive integer page count for a standard print edition and a concise 1-2 sentence summary.',
       ].join(' '),
       prompt: `Find books matching: "${query}"`,
@@ -251,6 +272,7 @@ export async function searchBooksWithLlm(rawQuery: string): Promise<LlmBookCandi
         isbn: validIsbn,
         totalPages,
         publicationYear,
+        coverImageUrl: sanitizeCoverImageUrl(item.coverImageUrl),
         summary: item.summary.trim().slice(0, 500),
       });
     }
