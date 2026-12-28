@@ -10,6 +10,7 @@ import { Category } from '../src/models/Category.js';
 import { Shelf } from '../src/models/Shelf.js';
 import { User } from '../src/models/User.js';
 import { WishlistItem } from '../src/models/WishlistItem.js';
+import { clearLlmBookSearchCache } from '../src/utils/llmBookSearch.js';
 
 const { generateTextMock } = vi.hoisted(() => ({
   generateTextMock: vi.fn(),
@@ -53,6 +54,7 @@ beforeEach(async () => {
     WishlistItem.deleteMany({}),
   ]);
   generateTextMock.mockReset();
+  clearLlmBookSearchCache();
   env.googleGenerativeAiApiKey = 'test-google-ai-key';
   env.wishlistLlmModel = 'gemini-3-flash';
 });
@@ -168,10 +170,22 @@ describe('Book Wishlist API & LLM Search', () => {
       },
     });
 
-    // 1. LLM search
+    // 1. LLM search (passes latency settings, thinkingConfig, abortSignal, and caches repeat calls)
     const searchRes = await agent.post('/api/wishlist/search').send({ query: 'labyrinth fantasy' });
     expect(searchRes.status).toBe(200);
     expect(generateTextMock).toHaveBeenCalledTimes(1);
+    const firstCallArgs = generateTextMock.mock.calls[0]?.[0] as {
+      maxOutputTokens?: number;
+      temperature?: number;
+      maxRetries?: number;
+      abortSignal?: AbortSignal;
+      providerOptions?: { google?: { thinkingConfig?: { thinkingLevel?: string } } };
+    };
+    expect(firstCallArgs.maxOutputTokens).toBe(900);
+    expect(firstCallArgs.temperature).toBe(0.2);
+    expect(firstCallArgs.maxRetries).toBe(1);
+    expect(firstCallArgs.abortSignal).toBeInstanceOf(AbortSignal);
+    expect(firstCallArgs.providerOptions?.google?.thinkingConfig?.thinkingLevel).toBe('minimal');
     expect(searchRes.body.results).toEqual([
       {
         title: 'Piranesi',
@@ -213,11 +227,12 @@ describe('Book Wishlist API & LLM Search', () => {
     expect(libraryBeforeMove.body.books).toHaveLength(0);
     expect(libraryBeforeMove.body.kpis.totalBooks).toBe(0);
 
-    // Search reflects alreadyInWishlist = true
+    // Search reflects alreadyInWishlist = true via fresh DB check without calling LLM again (cached)
     const searchAfterAdd = await agent
       .post('/api/wishlist/search')
       .send({ query: 'labyrinth fantasy' })
       .expect(200);
+    expect(generateTextMock).toHaveBeenCalledTimes(1);
     expect(searchAfterAdd.body.results[0].alreadyInWishlist).toBe(true);
     expect(searchAfterAdd.body.results[0].alreadyInLibrary).toBe(false);
 

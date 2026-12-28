@@ -208,10 +208,11 @@ export interface WishlistCreatePayload {
 }
 
 export const wishlistApi = {
-  search: (query: string) =>
+  search: (query: string, signal?: AbortSignal) =>
     apiFetch<{ results: WishlistSearchCandidate[] }>('/api/wishlist/search', {
       method: 'POST',
       body: JSON.stringify({ query }),
+      signal,
     }),
   list: (q?: string) => {
     const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';

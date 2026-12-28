@@ -5,12 +5,13 @@ import WishlistPage from '@/app/wishlist/page';
 import { BookSideDrawer } from '@/components/BookSideDrawer';
 import { booksApi, categoriesApi, shelvesApi, wishlistApi } from '@/lib/api';
 import { useAuthStore } from '@/store/useAuthStore';
+import { useBookSearchStore } from '@/store/useBookSearchStore';
 import type { Book } from '@/types';
 
 const pushMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
+  useRouter: () => ({ push: pushMock, replace: vi.fn() }),
   usePathname: () => '/wishlist',
 }));
 
@@ -36,7 +37,7 @@ const sampleBook: Book = {
   isbn: '9781635575637',
   totalPages: 272,
   currentPage: 0,
-  coverImageUrl: '',
+  coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
   categoryId: 'cat-1',
   categoryName: 'Fantasy',
   shelfId: 'shelf-1',
@@ -52,15 +53,32 @@ describe('Wishlist page & personal collection delete', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     pushMock.mockReset();
+    useBookSearchStore.getState().clearSearch();
     useAuthStore.setState({
       user: { id: 'user-1', email: 'reader@example.com' },
-      checked: true,
       loading: false,
+      checked: true,
     });
   });
 
-  it('searches books with AI, saves to wishlist, moves to library, and removes from wishlist', async () => {
-    vi.spyOn(wishlistApi, 'list').mockResolvedValue({ items: [] });
+  it('displays only saved wishlist items and moves a saved book with coverImageUrl to personal library', async () => {
+    vi.spyOn(wishlistApi, 'list').mockResolvedValue({
+      items: [
+        {
+          id: 'wish-1',
+          title: 'Piranesi',
+          author: 'Susanna Clarke',
+          isbn: '9781635575637',
+          totalPages: 272,
+          coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
+          summary: 'A labyrinthine house of tides.',
+          notes: '',
+          publicationYear: 2020,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    });
     vi.spyOn(categoriesApi, 'list').mockResolvedValue({
       categories: [{ id: 'cat-1', name: 'Fantasy', bookCount: 0 }],
     });
@@ -77,38 +95,6 @@ describe('Wishlist page & personal collection delete', () => {
       ],
     });
 
-    const searchSpy = vi.spyOn(wishlistApi, 'search').mockResolvedValue({
-      results: [
-        {
-          title: 'Piranesi',
-          author: 'Susanna Clarke',
-          isbn: '9781635575637',
-          totalPages: 272,
-          publicationYear: 2020,
-          coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
-          summary: 'A labyrinthine house of tides.',
-          alreadyInLibrary: false,
-          alreadyInWishlist: false,
-        },
-      ],
-    });
-
-    const createSpy = vi.spyOn(wishlistApi, 'create').mockResolvedValue({
-      item: {
-        id: 'wish-1',
-        title: 'Piranesi',
-        author: 'Susanna Clarke',
-        isbn: '9781635575637',
-        totalPages: 272,
-        coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
-        summary: 'A labyrinthine house of tides.',
-        notes: '',
-        publicationYear: 2020,
-        createdAt: '2026-01-01T00:00:00.000Z',
-        updatedAt: '2026-01-01T00:00:00.000Z',
-      },
-    });
-
     const moveSpy = vi.spyOn(wishlistApi, 'moveToLibrary').mockResolvedValue({
       book: sampleBook,
       removedWishlistId: 'wish-1',
@@ -116,32 +102,15 @@ describe('Wishlist page & personal collection delete', () => {
 
     render(<WishlistPage />);
 
-    const searchInput = await screen.findByPlaceholderText(/search a book title, author, or topic/i);
-    fireEvent.change(searchInput, { target: { value: 'Piranesi' } });
-    fireEvent.click(screen.getByRole('button', { name: /search books/i }));
-
-    await waitFor(() => expect(searchSpy).toHaveBeenCalledWith('Piranesi'));
     expect(await screen.findByRole('heading', { name: 'Piranesi' })).toBeInTheDocument();
-    const searchCoverImg = screen.getByRole('img', { name: /cover of piranesi/i });
-    expect(searchCoverImg).toHaveAttribute(
+    expect(screen.getByRole('img', { name: /cover of piranesi/i })).toHaveAttribute(
       'src',
       'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg'
     );
+    // Wishlist page no longer renders its own AI search bar
+    expect(screen.queryByRole('button', { name: /search books/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /save to wishlist/i }));
-    await waitFor(() =>
-      expect(createSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          title: 'Piranesi',
-          coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
-        })
-      )
-    );
-    expect(screen.getAllByRole('img', { name: /cover of piranesi/i })).toHaveLength(2);
-
-    expect(await screen.findByRole('button', { name: /add to library/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /add to library/i }));
-
     expect(await screen.findByText(/add from wishlist to library/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add Book' }));
 

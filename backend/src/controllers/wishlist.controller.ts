@@ -35,34 +35,54 @@ function buildMatchKey(title: string, author: string): string {
 
 export async function searchWishlistBooks(req: Request, res: Response): Promise<void> {
   const { query } = searchWishlistSchema.parse(req.body);
-  const candidates = await searchBooksWithLlm(query);
+  const abortController = new AbortController();
+  const handleClose = () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  };
+  res.on('close', handleClose);
 
-  const [libraryBooks, wishlistItems] = await Promise.all([
-    Book.find({ userId: req.user!.id }).select('title author isbn').lean(),
-    WishlistItem.find({ userId: req.user!.id }).select('title author isbn').lean(),
-  ]);
+  try {
+    const [candidates, libraryBooks, wishlistItems] = await Promise.all([
+      searchBooksWithLlm(query, abortController.signal),
+      Book.find({ userId: req.user!.id }).select('title author isbn').lean(),
+      WishlistItem.find({ userId: req.user!.id }).select('title author isbn').lean(),
+    ]);
 
-  const libraryKeys = new Set(libraryBooks.map((b) => buildMatchKey(b.title, b.author)));
-  const libraryIsbns = new Set(
-    libraryBooks.map((b) => normalizeIsbn(b.isbn)).filter(Boolean)
-  );
-  const wishlistKeys = new Set(wishlistItems.map((w) => buildMatchKey(w.title, w.author)));
-  const wishlistIsbns = new Set(
-    wishlistItems.map((w) => normalizeIsbn(w.isbn)).filter(Boolean)
-  );
+    if (abortController.signal.aborted || res.writableEnded) {
+      return;
+    }
 
-  const results = candidates.map((candidate) => {
-    const normIsbn = candidate.isbn ? normalizeIsbn(candidate.isbn) : '';
-    const key = buildMatchKey(candidate.title, candidate.author);
-    return {
-      ...candidate,
-      alreadyInLibrary: libraryKeys.has(key) || (Boolean(normIsbn) && libraryIsbns.has(normIsbn)),
-      alreadyInWishlist:
-        wishlistKeys.has(key) || (Boolean(normIsbn) && wishlistIsbns.has(normIsbn)),
-    };
-  });
+    const libraryKeys = new Set(libraryBooks.map((b) => buildMatchKey(b.title, b.author)));
+    const libraryIsbns = new Set(
+      libraryBooks.map((b) => normalizeIsbn(b.isbn)).filter(Boolean)
+    );
+    const wishlistKeys = new Set(wishlistItems.map((w) => buildMatchKey(w.title, w.author)));
+    const wishlistIsbns = new Set(
+      wishlistItems.map((w) => normalizeIsbn(w.isbn)).filter(Boolean)
+    );
 
-  res.status(200).json({ results });
+    const results = candidates.map((candidate) => {
+      const normIsbn = candidate.isbn ? normalizeIsbn(candidate.isbn) : '';
+      const key = buildMatchKey(candidate.title, candidate.author);
+      return {
+        ...candidate,
+        alreadyInLibrary: libraryKeys.has(key) || (Boolean(normIsbn) && libraryIsbns.has(normIsbn)),
+        alreadyInWishlist:
+          wishlistKeys.has(key) || (Boolean(normIsbn) && wishlistIsbns.has(normIsbn)),
+      };
+    });
+
+    res.status(200).json({ results });
+  } catch (err) {
+    if (abortController.signal.aborted || (err as { name?: string })?.name === 'AbortError') {
+      return;
+    }
+    throw err;
+  } finally {
+    res.off('close', handleClose);
+  }
 }
 
 export async function listWishlist(req: Request, res: Response): Promise<void> {

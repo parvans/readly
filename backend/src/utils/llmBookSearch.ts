@@ -15,6 +15,14 @@ export interface LlmBookCandidate {
   summary: string;
 }
 
+const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
+const SEARCH_CACHE_MAX_ENTRIES = 100;
+const llmSearchCache = new Map<string, { expiresAt: number; results: LlmBookCandidate[] }>();
+
+export function clearLlmBookSearchCache(): void {
+  llmSearchCache.clear();
+}
+
 const llmBookSearchOutputSchema = z.object({
   books: z
     .array(
@@ -40,10 +48,10 @@ const llmBookSearchOutputSchema = z.object({
           ),
         summary: z
           .string()
-          .describe('Concise 1-2 sentence description explaining what the book is about'),
+          .describe('Concise 1-sentence description (under 180 chars) of what the book is about'),
       })
     )
-    .max(6),
+    .max(4),
 });
 
 function sanitizeCoverImageUrl(rawUrl?: string): string {
@@ -213,10 +221,60 @@ function mapLlmError(err: unknown): AppError {
   );
 }
 
+function buildGoogleProviderOptions(modelId: string) {
+  const lower = modelId.toLowerCase();
+  if (lower.startsWith('gemini-3')) {
+    return {
+      google: {
+        thinkingConfig: {
+          thinkingLevel: 'minimal' as const,
+        },
+      },
+    };
+  }
+  if (lower.startsWith('gemini-2.5')) {
+    return {
+      google: {
+        thinkingConfig: {
+          thinkingBudget: 0,
+        },
+      },
+    };
+  }
+  return undefined;
+}
+
+function getCachedSearchResults(cacheKey: string): LlmBookCandidate[] | null {
+  const cached = llmSearchCache.get(cacheKey);
+  if (!cached) return null;
+  if (Date.now() > cached.expiresAt) {
+    llmSearchCache.delete(cacheKey);
+    return null;
+  }
+  // Refresh LRU insertion order
+  llmSearchCache.delete(cacheKey);
+  llmSearchCache.set(cacheKey, cached);
+  return cached.results;
+}
+
+function setCachedSearchResults(cacheKey: string, results: LlmBookCandidate[]): void {
+  if (llmSearchCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+    const oldestKey = llmSearchCache.keys().next().value;
+    if (oldestKey) llmSearchCache.delete(oldestKey);
+  }
+  llmSearchCache.set(cacheKey, {
+    expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+    results,
+  });
+}
+
 /**
  * Search for published books and retrieve book metadata strictly using Google Gemini via AI SDK.
  */
-export async function searchBooksWithLlm(rawQuery: string): Promise<LlmBookCandidate[]> {
+export async function searchBooksWithLlm(
+  rawQuery: string,
+  abortSignal?: AbortSignal
+): Promise<LlmBookCandidate[]> {
   const query = rawQuery.trim();
   if (!hasGoogleAiAuth()) {
     throw new AppError(
@@ -226,18 +284,32 @@ export async function searchBooksWithLlm(rawQuery: string): Promise<LlmBookCandi
     );
   }
 
+  const modelId = resolveModelId();
+  const cacheKey = `${modelId}::${query.toLowerCase()}`;
+  const cached = getCachedSearchResults(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const providerOptions = buildGoogleProviderOptions(modelId);
+
   try {
     const { output } = await generateText({
       model: resolveWishlistModel(),
       output: Output.object({
         schema: llmBookSearchOutputSchema,
       }),
+      maxOutputTokens: 900,
+      temperature: 0.2,
+      maxRetries: 1,
+      ...(abortSignal ? { abortSignal } : {}),
+      ...(providerOptions ? { providerOptions } : {}),
       system: [
-        'You are a knowledgeable literary catalog assistant helping a reader find real published physical books to buy and read.',
-        'Return up to 5 real, well-matched books for the query (exact title/author/ISBN matches first, or top relevant titles if the query is a topic or mood).',
-        'Do not invent non-existent books. Only include an ISBN if you are confident it belongs to that book; otherwise return an empty string "".',
-        'Include a direct public https:// coverImageUrl for the book cover (such as https://covers.openlibrary.org/b/isbn/<ISBN>-L.jpg when a verified ISBN is present, or another direct cover image URL you know), or an empty string "" if unavailable.',
-        'Provide a realistic positive integer page count for a standard print edition and a concise 1-2 sentence summary.',
+        'You are a fast literary catalog assistant helping a reader find real published physical books to buy.',
+        'Return up to 4 real, well-matched books (exact title/author/ISBN matches first, or top relevant titles for a topic).',
+        'Do not invent books. Include ISBN only if confident, else "".',
+        'Include a direct public https:// coverImageUrl (e.g. https://covers.openlibrary.org/b/isbn/<ISBN>-L.jpg when ISBN is known) or "".',
+        'Provide a realistic integer page count and 1 crisp sentence summary.',
       ].join(' '),
       prompt: `Find books matching: "${query}"`,
     });
@@ -279,8 +351,12 @@ export async function searchBooksWithLlm(rawQuery: string): Promise<LlmBookCandi
       });
     }
 
+    setCachedSearchResults(cacheKey, results);
     return results;
   } catch (err) {
+    if (abortSignal?.aborted || (err as { name?: string })?.name === 'AbortError') {
+      throw err;
+    }
     if (err instanceof AppError) throw err;
     throw mapLlmError(err);
   }
