@@ -85,6 +85,7 @@ describe('Wishlist page & personal collection delete', () => {
           isbn: '9781635575637',
           totalPages: 272,
           publicationYear: 2020,
+          coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
           summary: 'A labyrinthine house of tides.',
           alreadyInLibrary: false,
           alreadyInWishlist: false,
@@ -99,6 +100,7 @@ describe('Wishlist page & personal collection delete', () => {
         author: 'Susanna Clarke',
         isbn: '9781635575637',
         totalPages: 272,
+        coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
         summary: 'A labyrinthine house of tides.',
         notes: '',
         publicationYear: 2020,
@@ -120,9 +122,22 @@ describe('Wishlist page & personal collection delete', () => {
 
     await waitFor(() => expect(searchSpy).toHaveBeenCalledWith('Piranesi'));
     expect(await screen.findByRole('heading', { name: 'Piranesi' })).toBeInTheDocument();
+    const searchCoverImg = screen.getByRole('img', { name: /cover of piranesi/i });
+    expect(searchCoverImg).toHaveAttribute(
+      'src',
+      'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg'
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /save to wishlist/i }));
-    await waitFor(() => expect(createSpy).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Piranesi',
+          coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
+        })
+      )
+    );
+    expect(screen.getAllByRole('img', { name: /cover of piranesi/i })).toHaveLength(2);
 
     expect(await screen.findByRole('button', { name: /add to library/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /add to library/i }));
@@ -136,6 +151,7 @@ describe('Wishlist page & personal collection delete', () => {
         expect.objectContaining({
           title: 'Piranesi',
           author: 'Susanna Clarke',
+          coverImageUrl: 'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg',
           categoryId: 'cat-1',
           shelfId: 'shelf-1',
         })
@@ -157,6 +173,7 @@ describe('Wishlist page & personal collection delete', () => {
           author: 'Frank Herbert',
           isbn: '9780441172719',
           totalPages: 412,
+          coverImageUrl: '',
           summary: 'Desert planet Arrakis.',
           notes: '',
           publicationYear: 1965,

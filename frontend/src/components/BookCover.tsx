@@ -47,6 +47,7 @@ export function BookCover({
         <img
           src={coverImageUrl}
           alt={`Cover of ${title}`}
+          referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
           onLoad={(e) => {
             if (e.currentTarget.naturalWidth <= 1 && e.currentTarget.naturalHeight <= 1) {

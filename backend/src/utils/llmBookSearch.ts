@@ -67,8 +67,10 @@ function hasGoogleAiAuth(): boolean {
 }
 
 function resolveModelId(): string {
-  const stripped = (env.wishlistLlmModel || 'gemini-3-flash-preview');
-  return stripped
+  const stripped = (env.wishlistLlmModel || 'gemini-3-flash-preview')
+    .trim()
+    .replace(/^google\//i, '');
+  return stripped || 'gemini-3-flash-preview';
 }
 
 function resolveWishlistModel() {
