@@ -107,8 +107,9 @@ describe('Wishlist page & personal collection delete', () => {
       'src',
       'https://covers.openlibrary.org/b/isbn/9781635575637-L.jpg'
     );
-    // Wishlist page no longer renders its own AI search bar
-    expect(screen.queryByRole('button', { name: /search books/i })).not.toBeInTheDocument();
+    // Wishlist page shows saved items only; book search lives in AppHeader
+    expect(screen.queryByRole('heading', { name: /ai search results/i })).not.toBeInTheDocument();
+    expect(screen.getAllByPlaceholderText(/search books to add to wishlist/i).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: /add to library/i }));
     expect(await screen.findByText(/add from wishlist to library/i)).toBeInTheDocument();

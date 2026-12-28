@@ -95,7 +95,7 @@ describe('Book Wishlist API & LLM Search', () => {
 
     env.wishlistLlmModel = 'google/gemini-3-flash';
     generateTextMock.mockResolvedValueOnce({ output: { books: [] } });
-    await agent.post('/api/wishlist/search').send({ query: 'Dune' }).expect(200);
+    await agent.post('/api/wishlist/search').send({ query: 'Dune prefix' }).expect(200);
     const passedModel = generateTextMock.mock.calls[0]?.[0]?.model as { modelId?: string };
     expect(passedModel?.modelId).toBe('gemini-3-flash');
     env.wishlistLlmModel = 'gemini-3-flash';
@@ -106,7 +106,7 @@ describe('Book Wishlist API & LLM Search', () => {
         statusCode: 400,
       })
     );
-    const invalidKeyRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    const invalidKeyRes = await agent.post('/api/wishlist/search').send({ query: 'Dune invalid key' });
     expect(invalidKeyRes.status).toBe(503);
     expect(invalidKeyRes.body.error.code).toBe('LLM_NOT_CONFIGURED');
     expect(invalidKeyRes.body.error.message).toMatch(/GOOGLE_GENERATIVE_AI_API_KEY/i);
@@ -117,7 +117,7 @@ describe('Book Wishlist API & LLM Search', () => {
         statusCode: 404,
       })
     );
-    const modelRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    const modelRes = await agent.post('/api/wishlist/search').send({ query: 'Dune missing model' });
     expect(modelRes.status).toBe(502);
     expect(modelRes.body.error.code).toBe('LLM_SEARCH_FAILED');
     expect(modelRes.body.error.message).toMatch(/gemini-3-flash/i);
@@ -130,7 +130,7 @@ describe('Book Wishlist API & LLM Search', () => {
       }),
     });
     generateTextMock.mockRejectedValueOnce(retryWrappedQuota);
-    const quotaRes = await agent.post('/api/wishlist/search').send({ query: 'Dune' });
+    const quotaRes = await agent.post('/api/wishlist/search').send({ query: 'Dune quota' });
     expect(quotaRes.status).toBe(502);
     expect(quotaRes.body.error.message).toMatch(/rate limit|quota/i);
 

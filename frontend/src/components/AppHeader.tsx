@@ -43,7 +43,9 @@ export function AppHeader() {
         return;
       }
       e.preventDefault();
-      const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+      const isDesktop =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(min-width: 768px)').matches;
       (isDesktop ? desktopInputRef.current : mobileInputRef.current)?.focus();
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -82,7 +84,9 @@ export function AppHeader() {
       router.replace('/search');
     }
     const isDesktop =
-      typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches;
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(min-width: 768px)').matches;
     (isDesktop ? desktopInputRef.current : mobileInputRef.current)?.focus();
   };
 

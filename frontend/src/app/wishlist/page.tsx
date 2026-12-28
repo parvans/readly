@@ -100,7 +100,9 @@ export default function WishlistPage() {
 
   const focusHeaderSearch = () => {
     if (typeof window === 'undefined') return;
-    const isDesktop = window.matchMedia('(min-width: 768px)').matches;
+    const isDesktop =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(min-width: 768px)').matches;
     const input = document.getElementById(
       isDesktop ? 'header-book-search-desktop' : 'header-book-search-mobile'
     ) as HTMLInputElement | null;
