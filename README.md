@@ -66,3 +66,16 @@ A minimalist personal physical-book cataloging, shelf organization, page-progres
 - `npm run build` — Build both `backend` (`tsc`) and `frontend` (`next build`).
 - `npm run test:backend` — Run backend Vitest + Supertest integration tests.
 - `npm --prefix frontend test` — Run frontend Vitest + Testing Library component tests.
+
+
+## CI/CD (GitHub Actions + Vercel)
+
+- **CI ([.github/workflows/ci.yml](.github/workflows/ci.yml))**: Runs on pushes to `dev` and pull requests targeting `main` / `dev` (and is reused by `deploy.yml`), running parallel `backend-ci` (`tsc --noEmit`, `npm run build`, `npm test` with `MongoMemoryServer` binary caching) and `frontend-ci` (`tsc --noEmit`, `npm test`, `npm run build`) jobs on Node `22`.
+- **CD ([.github/workflows/deploy.yml](.github/workflows/deploy.yml))**: Runs on pushes to `main` (and manual `workflow_dispatch`), gates on `ci.yml`, builds and deploys the `backend` Vercel project first via `vercel build --prod` + `vercel deploy --prebuilt --prod`, optionally checks `BACKEND_HEALTH_URL`, and then builds and deploys the `frontend` Vercel project.
+- **Required GitHub Repository Secrets** (**Settings → Secrets and variables → Actions**):
+  - `VERCEL_TOKEN`
+  - `VERCEL_ORG_ID`
+  - `VERCEL_BACKEND_PROJECT_ID`
+  - `VERCEL_FRONTEND_PROJECT_ID`
+  - *(Optional variable)* `BACKEND_HEALTH_URL` (e.g. `https://readly-api-ivory.vercel.app/api/health`)
+  - To avoid duplicate builds when GitHub Actions owns deployment, disable automatic Git push builds in Vercel Project Settings (**Git → Ignored Build Step** or disconnect auto-deploy).
